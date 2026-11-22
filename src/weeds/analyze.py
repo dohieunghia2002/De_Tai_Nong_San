@@ -6,7 +6,8 @@ The validation split already chose the model (best epoch, early stopping), so it
 Primary calibration is therefore 2-fold on the test split by field location: thresholds from 4 locations decide the
 other 4, and vice versa. Calibration on the validation split is reported as a secondary variant.
 The primary weed-cover threshold (tau = 0.1 %) lies in the range of economic weed-cover thresholds found by Longchamps
-et al. (2014); every tau of TAUS is reported, as a sensitivity analysis.
+et al. (2014); their cover is measured on the soil between maize rows, tau on the whole cell. Every tau of TAUS is
+reported, as a sensitivity analysis.
 """
 import argparse
 import json
@@ -23,7 +24,8 @@ from src.weeds.decision import ANY_WEED, cell_table, crossfit_decisions, evaluat
 CELL_SIZES = (100, 200)                # 0.25 m and 0.5 m cells at 2.5 mm GSD
 # Weed-cover fractions that make a cell need spraying (sensitivity analysis). ANY_WEED: spray any weed, the zero
 # threshold of maize spot-spraying trials (Allmendinger et al. 2024, Plants 13:2164); 0.0006 and 0.0031: the range of
-# economic weed-cover thresholds that crop advisers set on images (Longchamps et al. 2014, Weed Sci 62:177-185);
+# economic thresholds derived from crop advisers' ratings, as weed cover of the soil between maize rows (Longchamps
+# et al. 2014, Weed Sci 62:177-185; tau here is the weed cover of the whole cell);
 # 0.005-0.02: less strict thresholds, for comparison (0.01 was the illustrative primary value until 14/11/2026).
 TAUS = (ANY_WEED, 0.0006, 0.001, 0.0031, 0.005, 0.01, 0.02)
 ALPHA = BETA = 0.1

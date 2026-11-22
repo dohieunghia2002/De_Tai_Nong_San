@@ -146,7 +146,11 @@
 1. **Bài báo:** người dùng đọc `data/bai_bao/bai_bao.pdf`, rồi tải `data/bai_bao_overleaf.zip` lên Overleaf (New Project → Upload Project). Còn để trống: đường dẫn mã nguồn. Chữ trong Hình 2 nhỏ. Khi dịch sang tiếng Anh, đổi tên file hình sang bản `_en` (có ghi chú cạnh lệnh chèn hình), rồi chạy `kiem_tra.py --en` trên bản dịch. **Mỗi lần sửa chữ trong `bai_bao.tex` phải chạy lại `kiem_tra.py`**; câu mới hoặc câu đổi nghĩa thì thêm hay sửa mục đối chiếu trong hàm `ledger`.
 2. **Nếu người dùng cần, xuất báo cáo 16/11 ra PDF** từ bản có hình `data/weedsgalore/BAO_CAO_TIEN_DO_16_11_co_hinh.md`. Lần trước xuất bằng marked.js và trình duyệt Edge chạy ẩn; hỏi người dùng trước khi chạy Edge.
 3. **Chờ thầy trả lời** ba điểm ở mục 1, ý 4.
-4. **Nếu bài báo cần dẫn chặt:** các câu về Longchamps 2014, Christensen 2009, Zhai 2020, Chow 1970, LayerCAM, Lei 2018, Angelopoulos 2023 và vài bài XAI chỉ dựa trên tóm tắt (bảng đối chiếu ghi rõ nguồn của từng câu trích). Nên đọc toàn văn các bài này, cùng Ali 2015 và Nikolić 2025 (mục 3.2).
+4. **Đã làm ngày 21/11/2026: đối chiếu toàn văn các bài trước đó chỉ dựa trên tóm tắt** (chi tiết ở `data/bai_bao/doc_doc_lap_21_11.md`, cùng file với lượt đọc độc lập bản tiếng Anh; lượt rà ngày 21/11 ở `data/bai_bao/ra_soat_21_11.md`).
+   - 4 bài trả phí người dùng tải (Longchamps, Christensen, LayerCAM, sách Vovk 2005); 15 bài công khai tải bằng `tai_nguon.full_texts()`. Chow 1970 vẫn chỉ có tóm tắt (DSpace@MIT chặn tải tự động), đủ cho câu trích.
+   - **Longchamps sai nghĩa, đã sửa** ở bài báo (cả hai bản), báo cáo 16/11, CLAUDE.md, demo, `analyze.py` và mục 3.2 file này: ngưỡng là độ phủ cỏ trên phần đất giữa hai hàng ngô, chuyên gia xếp 3 mức chứ không quyết định phun cho cả ảnh. Chân Hình 1, 2 và vài câu ngắn trong demo chỉ ghi "trong khoảng 0,06–0,31% của Longchamps", vẫn đúng nên giữ.
+   - Christensen: "diệt" thành "kiểm soát". Các bài khác khớp; ledger nay trích từ toàn văn.
+   - Còn lại: Ali 2015 và Nikolić 2025 (mục 3.2) chưa đọc toàn văn; hai bài này không được trích trong bài báo.
 
 **Lưu ý kỹ thuật (16/11):**
 - **Nhãn "cần phun":** mọi chỗ xác định ô có cần phun không phải dùng `decision.needs_spray(w, tau)`. Ở τ = 0 ("có cỏ là phun") nó là `w > 0`; viết `w >= tau` thì ô nào cũng thành cần phun.
@@ -255,7 +259,7 @@ Cách tra: công cụ tìm kiếm web, chủ yếu đọc tóm tắt. **Chưa tr
 |---|---|---|---|---|
 | Allmendinger, Spaeth, Saile, Peteinatos & Gerhards, *Plants* 13(15):2164, 2024, doi:10.3390/plants13152164 | toàn văn (PMC11314123) | ngô | **0** (thấy cỏ là phun): "Due to the low competitive ability of maize to suppress weeds [2], a zero weed threshold was used" | béc cách 0,5 m, vùng phun nhỏ nhất 1 m × 1 m (0,5 m trước và sau mỗi cây cỏ). Ảnh 1,4 mm/điểm ảnh. Phun sớm tiết kiệm 47% thuốc, năng suất không giảm có ý nghĩa |
 | Sapkota, Stenger, Ostlie & Flores, *Sci Rep* 13:6548, 2023 | bản arXiv v1 (2301.07519) | ngô | ô có ít nhất 1 cây cỏ thì phun | ô 1,67 × 10 ft, vệt phun mỗi béc 0,5 m; tiết kiệm 26% diện tích |
-| Longchamps, Panneton, Simard & Leroux, *Weed Science* 62(1):177–185, 2014 | tóm tắt | (tóm tắt không ghi) | ngưỡng kinh tế **0,06–0,31% diện tích cỏ**, do chuyên gia tư vấn đánh giá hơn 2.500 ảnh | ảnh 2 m × 3 m |
+| Longchamps, Panneton, Simard & Leroux, *Weed Science* 62(1):177–185, 2014 | toàn văn (21/11/2026; trước đó chỉ tóm tắt) | ngô (Quebec, hàng cách 75 cm) | ngưỡng kinh tế **0,06–0,31% độ phủ cỏ trên phần đất giữa hai hàng ngô**, tác giả suy ra từ cách 3 chuyên gia xếp phần giữa hai hàng nằm ở giữa mỗi ảnh, trên hơn 2.500 ảnh, vào 3 mức (rõ ràng không cần phun, trung gian, rõ ràng cần phun); khoảng này tùy chuyên gia và cách tính các ảnh mức trung gian | đoạn giữa hai hàng khoảng 0,35 m × 1,6 m (ảnh 2 m × 3 m) |
 | San Martín, Andújar, Barroso, Fernández-Quintanilla & Dorado, *Weed Technology* 30:888–897, 2016, doi:10.1614/WT-D-16-00039.1 | toàn văn | ngô (Tây Ban Nha) | 6 và 12 cây/m² (theo các ngưỡng đã công bố) | ô 0,75 × 0,5 m; mô phỏng máy phun béc cách 0,5 m |
 | Peña và cộng sự, *PLoS ONE* 8(10):e77151, 2013 | toàn văn | ngô (UAV, 2 cm/điểm ảnh) | **không chốt ngưỡng**; chia mức cỏ: không cỏ, <5%, 5–20%, >20% | 1 m × khoảng cách hàng (0,7 m); "lưới và ngưỡng tùy theo máy phun" |
 | López-Granados và cộng sự, *Precision Agriculture* 2016, doi:10.1007/s11119-015-9415-8 | đoạn trích tìm kiếm | hướng dương | thử 7 ngưỡng 0–15%, bước 2,5% | – |
@@ -268,9 +272,9 @@ Cách tra: công cụ tìm kiếm web, chủ yếu đọc tóm tắt. **Chưa tr
 - tăng ngưỡng thì tiết kiệm thuốc hơn nhưng bỏ sót nhiều hơn.
 
 **Kết luận:**
-- Với ngô, tài liệu nghiêng về ngưỡng rất thấp: 0, hoặc 0,06–0,31% diện tích cỏ. τ = 1% là mức lỏng; nguồn ủng hộ duy nhất (Nikolić 2025) chưa xác nhận được.
+- Với ngô, tài liệu nghiêng về ngưỡng rất thấp: 0, hoặc 0,06–0,31% độ phủ cỏ trên phần đất giữa hai hàng (Longchamps). τ = 1% là mức lỏng; nguồn ủng hộ duy nhất (Nikolić 2025) chưa xác nhận được.
 - `results/weeds_authors/dlv3p_msi_3/decision_metrics.csv` đã có τ = 0,1%, 0,5%, 1%, 2% (ô 100 và 200 điểm ảnh). τ = 0,1% nằm trong khoảng của Longchamps. **τ = 0 chưa tính.**
-- Ngưỡng của Longchamps đo trên ảnh 2 m × 3 m; trên ô 0,25 m², 0,1% chỉ là khoảng 2,5 cm² cỏ, nên không chuyển thẳng ngưỡng giữa hai kích thước ô được.
+- Ngưỡng của Longchamps đo trên phần đất giữa hai hàng ngô (đoạn khoảng 0,35 m × 1,6 m), không phải trên cả ảnh 2 m × 3 m (sửa 21/11/2026 sau khi đọc toàn văn); trên ô 0,25 m², 0,1% chỉ là khoảng 2,5 cm² cỏ, nên không chuyển thẳng ngưỡng giữa hai kích thước được. τ tính trên cả ô. Cỏ phân bố đều thì hai tỉ lệ bằng nhau; cỏ chỉ mọc giữa hai hàng thì 0,1% của cả ô ứng với khoảng 0,21% của phần giữa hàng (0,35 m trong khoảng cách hàng 75 cm), hoặc 0,20% với hàng 70 cm của WeedsGalore. Cả hai đều trong khoảng 0,06–0,31%, tính trung bình trên ruộng.
 - Ô 0,5 m khớp khoảng cách béc phun 0,5 m (Allmendinger 2024, Sapkota 2023, San Martín 2016). Theo chiều xe chạy, máy thật cần khoảng 1 m vì độ trễ đóng mở béc (Allmendinger 2024).
 - **Đã quyết (người dùng, 14/11):** τ chính = 0,1%, báo cáo thêm độ nhạy theo 7 mức τ (mục 3.3).
 

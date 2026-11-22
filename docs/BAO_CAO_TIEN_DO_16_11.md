@@ -65,8 +65,8 @@
 2. **Quyết định cho từng ô 50 cm × 50 cm:** PHUN / KHÔNG PHUN / CHƯA CHẮC, kèm lời giải thích.
 
 **Khi nào một ô "cần phun":** khi cỏ chiếm từ 0,1% diện tích ô trở lên, tức khoảng 2,5 cm² trong ô 50 cm × 50 cm.
-- Mức này nằm trong khoảng ngưỡng kinh tế 0,06–0,31% diện tích cỏ mà các chuyên gia tư vấn đặt khi đánh giá hơn 2.500 ảnh (Longchamps và cộng sự, Weed Science 2014; đề tài mới đọc phần tóm tắt).
-- Lưu ý: ảnh trong nghiên cứu đó rộng 2 m × 3 m, còn ô của đề tài là 0,5 m × 0,5 m, nên chỉ mượn được mức phần trăm, không chuyển thẳng ngưỡng giữa hai kích thước được.
+- Mức này nằm trong khoảng ngưỡng kinh tế 0,06–0,31% của Longchamps và cộng sự (Weed Science 2014). Trong nghiên cứu đó, ba chuyên gia tư vấn xếp phần đất giữa hai hàng ngô nằm ở giữa mỗi ảnh, trên hơn 2.500 ảnh, vào ba mức (rõ ràng không cần phun, trung gian, rõ ràng cần phun), rồi các tác giả suy ra ngưỡng từ cách xếp này. Các tác giả cũng gợi ý bắt đầu với ngưỡng thận trọng 0,1% rồi nâng dần.
+- Lưu ý: ngưỡng của họ là phần trăm độ phủ cỏ trên phần đất giữa hai hàng ngô (mỗi đoạn khoảng 0,35 m × 1,6 m), còn τ của đề tài tính trên cả ô 0,5 m × 0,5 m. Nếu cỏ phân bố đều, hai tỉ lệ bằng nhau. Nếu cỏ chỉ mọc giữa hai hàng, 0,1% của cả ô ứng với khoảng 0,21% của phần giữa hai hàng (với phần giữa hàng rộng khoảng 0,35 m, hàng cách nhau 75 cm như nghiên cứu của họ), hoặc 0,20% với hàng cách nhau 70 cm như ở WeedsGalore. Cả hai trường hợp đều nằm trong khoảng trên, tính trung bình trên ruộng. Vì hai đơn vị diện tích khác nhau, đề tài chỉ mượn mức phần trăm.
 - Kết quả còn được tính ở 7 mức để xem kết luận có đổi theo ngưỡng không: có cỏ là phun (ngưỡng 0, như thí nghiệm phun cỏ trên ngô của Allmendinger và cộng sự, Plants 2024), 0,06%, 0,1%, 0,31%, 0,5%, 1%, 2%.
 
 **Đo kết quả bằng 4 con số** (chỉ số giảm thuốc lấy theo Melki và cộng sự, 2025):

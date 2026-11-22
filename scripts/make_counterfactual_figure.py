@@ -166,7 +166,7 @@ def text_lines(key, c, steps, add_to_spray_cm2):
                         f'{add} cm² cỏ thì PHUN (theo quy tắc ngưỡng). Người kiểm tra nên xem '
                         f'{"vùng" if k_no == 1 else f"{k_no} vùng"} này trước.',
                         f'removing {patch_words(k_no)} ({removed} cm² of predicted weed) makes the cell NO SPRAY; '
-                        f'about {add} cm² more weed would make it SPRAY (threshold rule). A scout should check '
+                        f'about {add} cm² more weed would make it SPRAY (threshold rule). An inspector should check '
                         f'{"this patch" if k_no == 1 else "these patches"} first.')
     per_band = band_cm2(c)
     up = sorted((b for b in BANDS if per_band[b] > 0), key=per_band.get, reverse=True)[:2]
@@ -570,7 +570,7 @@ def main():
         'without rerunning the model.',
         'Examples picked by fixed rules (scripts/make_counterfactual_figure.py, function pick_examples), not by eye. '
         "Segmentation model: the dataset authors' published model (DeepLabv3+, 5 bands). Conformal thresholds "
-        'calibrated on the other test locations.',
+        'calibrated on the test locations of the other part.',
         f'A cell needs spraying if weed covers at least {tau_words(PRIMARY["tau"])} of it (within the 0.06–0.31% range '
         'of Longchamps et al., 2014). Data: WeedsGalore (Celikkan et al., WACV 2025), CC BY 4.0.'])
     if args.simple:

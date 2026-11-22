@@ -107,8 +107,8 @@ with done:
         f'{ui.num(own.mean(), 2)}%. Số của bài báo nằm trong khoảng này.\n'
         '- Tầng quyết định PHUN / KHÔNG PHUN / CHƯA CHẮC với ngưỡng conformal, thử trên mô hình của tác giả và mọi '
         'mô hình tự huấn luyện.\n'
-        f'- Ngưỡng "cần phun" τ = {ui.tau_text(C.PRIMARY["tau"])} diện tích ô, trong khoảng ngưỡng kinh tế mà chuyên gia '
-        f'đặt trên ảnh (Longchamps và cộng sự, Weed Science 2014); có kết quả cho {len(C.TAUS)} mức τ (trang 3).\n'
+        f'- Ngưỡng "cần phun" τ = {ui.tau_text(C.PRIMARY["tau"])} diện tích ô, trong khoảng ngưỡng kinh tế mà Longchamps và '
+        f'cộng sự (Weed Science 2014) suy ra từ đánh giá của chuyên gia tư vấn; có kết quả cho {len(C.TAUS)} mức τ (trang 3).\n'
         '- Giải thích từng quyết định: Integrated Gradients, Grad-CAM, giải thích phản thực.\n'
         '- Kiểm chứng độ trung thực của lời giải thích bằng cách xóa vùng rồi cho mô hình chấm lại (Colab).')
 with todo:

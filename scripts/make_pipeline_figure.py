@@ -195,11 +195,12 @@ def explanation(c):
         missing = T(' và ', ' and ').join(name for name, v in ((T('không phun', 'no-spray'), lo), (T('phun', 'spray'), hi))
                                           if not math.isfinite(v))
         return T(f'{head}; phần hiệu chỉnh có quá ít ô để đặt ngưỡng {missing}: cần người ra kiểm tra.',
-                 f'{head}; too few calibration cells to set the {missing} threshold: a person should check the cell.')
+                 f'{head}; too few calibration cells to set the {missing} threshold: an inspector should check the '
+                 'cell.')
     no_spray, spray = min(lo, hi), max(lo, hi)
     return T(f'{head}, nằm giữa ngưỡng không phun {pct(no_spray)}% và ngưỡng phun {pct(spray)}%: cần người ra kiểm tra.',
              f'{head}, between the no-spray threshold of {pct(no_spray)}% and the spray threshold of {pct(spray)}%: '
-             'a person should check the cell.')
+             'an inspector should check the cell.')
 
 
 def model_label(run):
@@ -264,7 +265,7 @@ def main():
     img.paste(seg.resize((IMG, IMG), Image.LANCZOS), (COLS[1], Y_IMG))
     img.paste(dmap.resize((IMG, IMG), Image.LANCZOS), (COLS[2], Y_IMG))
 
-    header(d, COLS[0], 'INPUT', T('Ảnh drone đa phổ', 'Multispectral drone image'), '')
+    header(d, COLS[0], 'INPUT', T('Ảnh drone đa phổ', 'Multispectral UAV image'), '')
     header(d, COLS[1], 'OUTPUT 1', T('Kết quả phân vùng', 'Segmentation'), T('(segmentation)', '(per pixel)'))
     header(d, COLS[2], 'OUTPUT 2', T('Kết quả phân lớp từng ô', 'Decision per cell'), '(classification)')
     mid = Y_IMG + IMG / 2
@@ -320,8 +321,8 @@ def main():
                           f'{model_label(run)}, mIoU test {num(miou)}%. Ngưỡng conformal hiệu chỉnh trên các vị trí test '
                           f'khác, α = {g(ALPHA)}, β = {g(BETA)}.',
                           f'Test tile {args.tile} (flown on {date_en(args.tile)}) with {model_label(run)}, test mIoU '
-                          f'{num(miou)}%. Conformal thresholds calibrated on the other test locations, α = {g(ALPHA)}, '
-                          f'β = {g(BETA)}.'), font=f_note, fill=GREY)
+                          f'{num(miou)}%. Conformal thresholds calibrated on the test locations of the other part, '
+                          f'α = {g(ALPHA)}, β = {g(BETA)}.'), font=f_note, fill=GREY)
     d.text((MARGIN, y + 24), T(f'Ô cần phun nếu cỏ dại chiếm từ {g(100 * PRIMARY["tau"])}% diện tích ô (trong khoảng '
                                '0,06–0,31% của Longchamps và cộng sự, 2014). Dữ liệu: WeedsGalore (Celikkan và cộng sự, '
                                'WACV 2025), giấy phép CC BY 4.0.',
