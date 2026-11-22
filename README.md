@@ -95,7 +95,11 @@ Trình duyệt tự mở http://localhost:8501 (nếu không, mở địa chỉ 
 
 | Đường dẫn | Nội dung |
 |---|---|
-| `data/weedsgalore/` | File zip dữ liệu và ảnh xem trước (**không commit**) |
+| `data/` | Mọi thứ chỉ có trên máy (**không commit**), gồm 4 thư mục dưới đây |
+| `data/weedsgalore/` | File zip dữ liệu, trọng số mô hình của tác giả (`ckpts/`), ảnh xem trước, ảnh quay demo (`anh_quay_demo/`), hình và bản báo cáo có hình |
+| `data/bai_bao/` | Bản thảo bài báo (tiếng Việt, tiếng Anh), bảng đối chiếu từng khẳng định (`kiem_tra.py`), nguồn đã tải (`nguon/`), gói Overleaf |
+| `data/tai_lieu/` | PDF các bài báo tham khảo |
+| `data/ket_qua_cu/` | Kết quả cũ để đối chiếu: điểm s cũ ở τ = 0,1% và kết quả ở τ = 1% |
 | `src/weeds/data.py` | Đọc file zip, kiểm tra kích thước và nhãn, tạo file npz gọn, ghép vị trí qua các ngày |
 | `src/weeds/model.py` | DeepLabv3+ ResNet-50, output stride 8, lớp tích chập đầu 5 kênh (theo code của tác giả) |
 | `src/weeds/train.py` | Huấn luyện, chọn mô hình theo mIoU val, dừng sớm, chạy tiếp từ checkpoint, lưu xác suất dự đoán |
@@ -110,21 +114,25 @@ Trình duyệt tự mở http://localhost:8501 (nếu không, mở địa chỉ 
 | `scripts/export_weeds_images.py` | Xuất ảnh xem trước của toàn bộ dữ liệu |
 | `scripts/make_pipeline_figure.py` | Vẽ sơ đồ xử lý của hệ thống trên một ô ảnh test thật |
 | `scripts/make_counterfactual_figure.py` | Vẽ hình giải thích phản thực (đã kiểm chứng bằng mô hình) cho 3 ô tiêu biểu, chọn theo quy tắc cố định; `--simple` vẽ bản gọn cho khổ A4 |
-| `scripts/embed_report_images.py` | Sinh bản báo cáo có hình nhúng sẵn (để xuất PDF) vào `data/weedsgalore/`, từ `docs/BAO_CAO_TIEN_DO.md` |
-| `docs/BAO_CAO_TIEN_DO.md` | Báo cáo tiến độ gửi thầy (chỉ có chữ; hình nằm trong `data/weedsgalore/`, không commit) |
+| `scripts/make_paper_figures.py` | Vẽ ba hình thêm cho bài báo (ngưỡng conformal, độ nhạy theo τ, IG và Grad-CAM); `--lang en` vẽ bản tiếng Anh |
+| `scripts/embed_report_images.py` | Sinh bản báo cáo có hình nhúng sẵn (để xuất PDF) vào `data/weedsgalore/`, từ `docs/BAO_CAO_TIEN_DO_16_11.md` |
+| `docs/BAO_CAO_TIEN_DO_16_11.md` | Báo cáo tiến độ hiện hành (16/11, τ = 0,1%); chỉ có chữ, hình nằm trong `data/weedsgalore/` |
+| `docs/BAO_CAO_TIEN_DO.md` | Báo cáo tiến độ đã gửi thầy ngày 11/11, giữ nguyên để đối chiếu |
 | `demo/` | Bản demo tiến độ bằng Streamlit: `app.py` (điều hướng), `core.py` (đọc kết quả, tính lại quyết định, không dùng Streamlit), `figures.py` (hình), `ui.py` (lưu đệm, định dạng số), `views/` (6 trang) |
 | `notebooks/colab_weeds_pilot.ipynb` | Notebook Colab huấn luyện và chạy tầng quyết định (sinh tự động, không sửa tay) |
 | `notebooks/colab_weeds_authors.ipynb` | Notebook Colab đối sánh với bài báo bằng mô hình của tác giả (sinh tự động) |
 | `notebooks/colab_weeds_runs.ipynb` | Notebook Colab chạy các lần huấn luyện thêm, tự chạy tiếp qua nhiều phiên (sinh tự động) |
+| `notebooks/colab_weeds_runs_rescore.ipynb` | Notebook Colab tính lại quyết định của các lần huấn luyện thêm theo điểm s hiện hành (CPU, sinh tự động) |
 | `notebooks/colab_weeds_xai.ipynb` | Notebook Colab giải thích quyết định và kiểm chứng độ trung thực (sinh tự động) |
 | `notebooks/colab_weeds_cfcheck.ipynb` | Notebook Colab kiểm chứng giải thích phản thực bằng mô hình (sinh tự động) |
 | `tests/` | Test đọc dữ liệu, huấn luyện trên ảnh nhỏ (CPU), tầng quyết định, bản demo |
 | `results/weeds_pilot/`, `results/weeds_pilot_b8/` | Kết quả lần 1 (batch 2) và lần 2 (batch 8); file `probs_*.npz` không commit |
+| `results/weeds_authors/` | Kết quả đánh giá các mô hình công bố của tác giả (mô hình phân vùng chính của đề tài) |
+| `results/weeds_runs/` | Kết quả các lần huấn luyện thêm và bảng tổng hợp |
 | `results/weeds_xai/` | Kết quả giải thích quyết định và kiểm chứng độ trung thực; file `xai_maps.npz` không commit |
 | `results/weeds_counterfactual/` | Giải thích phản thực cho 216 ô (chạy trên máy bằng `python -m src.weeds.counterfactual`) |
-| `results/weeds_cfcheck/` | Kiểm chứng giải thích phản thực bằng mô hình cho 113 ô PHUN và CHƯA CHẮC (Colab) |
+| `results/weeds_cfcheck/` | Kiểm chứng giải thích phản thực bằng mô hình cho các ô PHUN và CHƯA CHẮC (Colab) |
 | `docs/BAN_GIAO_SESSION.md` | Bàn giao giữa các phiên làm việc: tình trạng, kết quả, việc tiếp theo |
-| `docs/*.pdf` | Bài báo liên quan (chỉ có trên máy, không commit) |
 
 Các hướng đã bỏ vẫn còn trong lịch sử git: lên men penicillin (commit `14a3857` trở về trước) và thu hoạch xoài từ phổ NIR (tag `xoai-nir`).
 

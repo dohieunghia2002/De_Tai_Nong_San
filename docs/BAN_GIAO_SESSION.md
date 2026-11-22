@@ -9,7 +9,7 @@
 - **Kết quả trong `results/` đã theo điểm s mới (mục 3.7):** 4 thư mục có bản đồ xác suất (2 mô hình tác giả, 2 lần chạy thử), 12 mô hình tự huấn luyện, XAI, phản thực và kiểm chứng phản thực. Các dòng plug-in ở τ = 0 của 12 mô hình tự huấn luyện đã tính lại ngày 16/11 bằng `colab_weeds_runs_rescore.ipynb` (kiểm tra ở mục 3.7).
 - **Demo, 3 hình và báo cáo tiến độ đã cập nhật.** Báo cáo mới là `docs/BAO_CAO_TIEN_DO_16_11.md` (đã review: mọi số đếm lại từ bảng từng ô); bản 11/11 giữ nguyên để đối chiếu.
 - **Phát hiện chính phải trình bày đúng** (CLAUDE.md, mục "Lưu ý"): ở τ = 0,1% với mô hình 5 dải, conformal không hơn plug-in. Ưu điểm của conformal thể hiện ở mô hình RGB và ở τ = 1%.
-- **Git:** mọi thay đổi đã commit và push lên `main`. Thư mục `test_demo/` (ảnh của bộ dữ liệu, dùng để quay demo) cố ý không commit.
+- **Git:** mọi thay đổi đã commit và push lên `main`. Ảnh dùng để quay demo nay ở `data/weedsgalore/anh_quay_demo/` (trước là `test_demo/` ở thư mục gốc; dọn thư mục ngày 22/11: PDF tham khảo ở `data/tai_lieu/`, kết quả cũ ở `data/ket_qua_cu/`, gói Overleaf ở `data/bai_bao/`; đã xóa các zip kết quả Colab ở thư mục gốc sau khi kiểm mọi file bên trong đã có bản giống hệt trong `results/`, `data/ket_qua_cu/` hoặc git).
 - **Test:** 111 test đạt, kể cả test chậm (`WEEDS_SLOW_TESTS=1`), chạy ngày 17/11 sau mọi thay đổi của phiên.
 - **Review lại báo cáo 16/11 và demo (16/11, người dùng yêu cầu):**
   - Mọi số của báo cáo được tính lại từ `results/` bằng một script độc lập; các câu về dữ liệu và bài báo được đối chiếu lại với PDF (Celikkan 2025 tr. 3–4, Celikkan 2023 tr. 1, Melki 2025 tr. 7–10).
@@ -30,7 +30,7 @@
     - Thêm 2 test: `test_every_tau_of_the_slider_counts_and_decides_as_shown` và `test_explanation_sentences_agree_with_the_data`. Đưa lại lỗi đếm ở τ = 0 thì test đầu báo lỗi.
 
 - **Bản thảo bài báo (17/11/2026, tiếng Việt):** nằm ở `data/bai_bao/`, không commit vì repo công khai.
-  - Gồm `bai_bao.tex`, `tai_lieu.bib` và `hinh/` (pdfLaTeX + BibTeX, 15 trang), bản PDF `bai_bao.pdf`, và gói để tải lên Overleaf `data/bai_bao_overleaf.zip`.
+  - Gồm `bai_bao.tex`, `tai_lieu.bib` và `hinh/` (pdfLaTeX + BibTeX, 15 trang), bản PDF `bai_bao.pdf`, và gói để tải lên Overleaf `data/bai_bao/bai_bao_overleaf.zip`.
   - **Bảng đối chiếu từng khẳng định (18–19/11/2026, người dùng yêu cầu vì lần rà nào cũng thấy lỗi mới):** `.venv/Scripts/python data/bai_bao/kiem_tra.py` (chạy từ thư mục gốc repo, khoảng 15 giây) sinh `data/bai_bao/doi_chieu.md`.
     - Mỗi câu và mỗi dòng bảng (319 đơn vị sau lần sửa thứ ba ngày 19/11) có mục đối chiếu, kèm bằng chứng:
       - số ghép từ giá trị tính lại từ `results/`, nên số trong bài lệch là báo lỗi;
@@ -143,7 +143,7 @@
     - Sau khi sửa: `kiem_tra.py` sạch (319 câu, 321 mục, 0 lỗi), bài 15 trang, gói Overleaf đã tạo lại. `kiem_tra.py` đọc kết quả điểm cũ từ git (`git show a18280d:...`), nên phải chạy trong repo git.
 
 **Việc cần làm tiếp, theo thứ tự:**
-1. **Bài báo:** người dùng đọc `data/bai_bao/bai_bao.pdf`, rồi tải `data/bai_bao_overleaf.zip` lên Overleaf (New Project → Upload Project). Còn để trống: đường dẫn mã nguồn. Chữ trong Hình 2 nhỏ. Khi dịch sang tiếng Anh, đổi tên file hình sang bản `_en` (có ghi chú cạnh lệnh chèn hình), rồi chạy `kiem_tra.py --en` trên bản dịch. **Mỗi lần sửa chữ trong `bai_bao.tex` phải chạy lại `kiem_tra.py`**; câu mới hoặc câu đổi nghĩa thì thêm hay sửa mục đối chiếu trong hàm `ledger`.
+1. **Bài báo:** người dùng đọc `data/bai_bao/bai_bao.pdf`, rồi tải `data/bai_bao/bai_bao_overleaf.zip` lên Overleaf (New Project → Upload Project). Còn để trống: đường dẫn mã nguồn. Chữ trong Hình 2 nhỏ. Khi dịch sang tiếng Anh, đổi tên file hình sang bản `_en` (có ghi chú cạnh lệnh chèn hình), rồi chạy `kiem_tra.py --en` trên bản dịch. **Mỗi lần sửa chữ trong `bai_bao.tex` phải chạy lại `kiem_tra.py`**; câu mới hoặc câu đổi nghĩa thì thêm hay sửa mục đối chiếu trong hàm `ledger`.
 2. **Nếu người dùng cần, xuất báo cáo 16/11 ra PDF** từ bản có hình `data/weedsgalore/BAO_CAO_TIEN_DO_16_11_co_hinh.md`. Lần trước xuất bằng marked.js và trình duyệt Edge chạy ẩn; hỏi người dùng trước khi chạy Edge.
 3. **Chờ thầy trả lời** ba điểm ở mục 1, ý 4.
 4. **Đã làm ngày 21/11/2026: đối chiếu toàn văn các bài trước đó chỉ dựa trên tóm tắt** (chi tiết ở `data/bai_bao/doc_doc_lap_21_11.md`, cùng file với lượt đọc độc lập bản tiếng Anh; lượt rà ngày 21/11 ở `data/bai_bao/ra_soat_21_11.md`).
@@ -151,6 +151,8 @@
    - **Longchamps sai nghĩa, đã sửa** ở bài báo (cả hai bản), báo cáo 16/11, CLAUDE.md, demo, `analyze.py` và mục 3.2 file này: ngưỡng là độ phủ cỏ trên phần đất giữa hai hàng ngô, chuyên gia xếp 3 mức chứ không quyết định phun cho cả ảnh. Chân Hình 1, 2 và vài câu ngắn trong demo chỉ ghi "trong khoảng 0,06–0,31% của Longchamps", vẫn đúng nên giữ.
    - Christensen: "diệt" thành "kiểm soát". Các bài khác khớp; ledger nay trích từ toàn văn.
    - Còn lại: Ali 2015 và Nikolić 2025 (mục 3.2) chưa đọc toàn văn; hai bài này không được trích trong bài báo.
+   - Lượt đọc độc lập có trọng tâm (21–22/11, các đoạn sửa ngày 21/11) tìm thêm một lỗi trong câu cũ (ví dụ ở mục đóng góp: "ô không còn bị phun", trong khi 104/174 ô PHUN sang CHƯA CHẮC) và vài chỗ thiếu chính xác; đã sửa, ghi ở cuối `doc_doc_lap_21_11.md`.
+5. **Chưa làm (hoãn vì người dùng gần hết hạn mức tuần, 22/11): một lượt đọc độc lập toàn bài bản tiếng Việt, chỉ xét nội dung** (số liệu, nghĩa, trích dẫn; bỏ qua câu chữ). Agent chỉ đọc, không mở ledger và các file ghi chép, tính lại khẳng định từ `results/` và code; trọng tâm tóm tắt, mục 3.4–3.6, 4, 5, kết luận. Lý do: lỗi vừa tìm được nằm trong câu cũ mà ba lượt đọc trước bỏ sót. Lượt trọng tâm vừa rồi tốn khoảng 245 nghìn token; lượt toàn bài sẽ tốn hơn.
 
 **Lưu ý kỹ thuật (16/11):**
 - **Nhãn "cần phun":** mọi chỗ xác định ô có cần phun không phải dùng `decision.needs_spray(w, tau)`. Ở τ = 0 ("có cỏ là phun") nó là `w > 0`; viết `w >= tau` thì ô nào cũng thành cần phun.
@@ -159,8 +161,8 @@
 - **Hai lần chạy mô hình lệch nhau:** chạy mô hình theo lô 1 ảnh và lô 2 ảnh trên GPU có thể lệch 1–2 điểm ảnh cỏ trong một ô (16/216 ô). Vì vậy `check_example` cho phép lệch 2 điểm ảnh.
 - **Báo cáo cũ:** không sinh lại `data/weedsgalore/BAO_CAO_TIEN_DO_co_hinh.md` (bản 11/11 có hình cũ). `scripts/embed_report_images.py` mặc định dùng bản 16/11.
 - **Bản sao lưu (không commit):**
-  - kết quả điểm cũ ở τ = 0,1% (xai, counterfactual, cfcheck): `data/ket_qua_cu_tau0.001_diem_cu/`;
-  - kết quả ở τ = 1%: `data/ket_qua_cu_tau1/`;
+  - kết quả điểm cũ ở τ = 0,1% (xai, counterfactual, cfcheck): `data/ket_qua_cu/tau0.001_diem_cu/`;
+  - kết quả ở τ = 1%: `data/ket_qua_cu/tau1/`;
   - hình của báo cáo 11/11: `data/weedsgalore/hinh_bao_cao_11_11/`.
 - **Tên zip:** zip kết quả XAI và cfcheck mới mang tên lần chạy (`ket_qua_weeds_xai_tau0.001_argmax.zip`, `ket_qua_weeds_cfcheck_tau0.001_argmax.zip`), để không lẫn với zip cũ còn trên Drive.
 
@@ -215,9 +217,9 @@
 - **Độ phủ cỏ (trung vị theo ô ảnh):** 0,2% / 0,9% / 4,9% / 34% theo 4 đợt bay.
 - **Ảnh xem trước:** `scripts/export_weeds_images.py` tạo ra `data/weedsgalore/anh_xem_truoc/`, gồm 4 ảnh tổng quan theo ngày, 156 ảnh chi tiết, README và LICENSE. Gói zip của thư mục này là `data/weedsgalore/anh_WeedsGalore_156_o_anh.zip` (76 MB).
 
-## 3. Tính mới (đã đọc kỹ ba bài gần nhất; PDF nằm trong `docs/`)
+## 3. Tính mới (đã đọc kỹ ba bài gần nhất; PDF nằm trong `data/tai_lieu/`)
 
-PDF bài WACV 2025 tải ngày 05/11/2026 từ CVF Open Access: `docs/Celikkan_2025_WeedsGalore_WACV.pdf`. Đã đối chiếu: Bảng 3 ghi DeepLabv3+ ảnh 5 dải, 3 lớp, mIoU 82,90; phần cài đặt ghi batch 8, Adam lr 0,001.
+PDF bài WACV 2025 tải ngày 05/11/2026 từ CVF Open Access: `data/tai_lieu/Celikkan_2025_WeedsGalore_WACV.pdf`. Đã đối chiếu: Bảng 3 ghi DeepLabv3+ ảnh 5 dải, 3 lớp, mIoU 82,90; phần cài đặt ghi batch 8, Adam lr 0,001.
 
 - **Celikkan và cộng sự 2025 (bài gốc WeedsGalore):** độ bất định bằng MC dropout, đo ECE. Chỉ **gợi ý** hệ thống "không phun khi độ bất định cao", không xây dựng thành quy tắc quyết định.
 - **Celikkan và cộng sự 2023 (ICCVW):** bản đồ độ bất định cho phân vùng cỏ và cây trồng. Không có quy tắc quyết định, không dùng conformal.
@@ -323,7 +325,7 @@ Cách tra: công cụ tìm kiếm web, chủ yếu đọc tóm tắt. **Chưa tr
 
 ### 3.4. Kết quả XAI và phản thực ở τ = 0,1% (15/11/2026)
 
-Người dùng chạy `colab_weeds_xai.ipynb` (thư mục Drive `xai_authors_msi3_tau0.001`). Kết quả được giải nén vào `results/weeds_xai/`; bản τ = 1% chép sang `data/ket_qua_cu_tau1/` (không commit).
+Người dùng chạy `colab_weeds_xai.ipynb` (thư mục Drive `xai_authors_msi3_tau0.001`). Kết quả được giải nén vào `results/weeds_xai/`; bản τ = 1% chép sang `data/ket_qua_cu/tau1/` (không commit).
 
 - **Đối chiếu quyết định:** 180 PHUN / 34 KHÔNG PHUN / 2 CHƯA CHẮC. Khớp `go_no_go.json` (sai khác 0,0); chấm lại không đổi ô nào.
 - **Độ đầy đủ của IG:** gần như không đổi so với τ = 1% (sai số tương đối trung vị 0,26%), vì IG tính theo ô, không phụ thuộc τ.
@@ -350,7 +352,7 @@ Người dùng chạy `colab_weeds_xai.ipynb` (thư mục Drive `xai_authors_msi
 
 ### 3.5. Kiểm chứng phản thực bằng mô hình ở τ = 0,1% (15/11/2026)
 
-Người dùng chạy `colab_weeds_cfcheck.ipynb` (thư mục Drive `cfcheck_authors_msi3_tau0.001`; 5 251 lượt chạy mô hình, 4,9 phút, 1,6 giây mỗi ô). Kết quả ở `results/weeds_cfcheck/`; bản τ = 1% ở `data/ket_qua_cu_tau1/`. Mã băm `decisions.csv` và giá trị đất khớp kết quả XAI; 182 ô; chấm lại không đổi quyết định ô nào.
+Người dùng chạy `colab_weeds_cfcheck.ipynb` (thư mục Drive `cfcheck_authors_msi3_tau0.001`; 5 251 lượt chạy mô hình, 4,9 phút, 1,6 giây mỗi ô). Kết quả ở `results/weeds_cfcheck/`; bản τ = 1% ở `data/ket_qua_cu/tau1/`. Mã băm `decisions.csv` và giá trị đất khớp kết quả XAI; 182 ô; chấm lại không đổi quyết định ô nào.
 
 | | τ = 0,1% | τ = 1% |
 |---|---|---|
@@ -429,7 +431,7 @@ Người dùng chạy `colab_weeds_cfcheck.ipynb` (thư mục Drive `cfcheck_aut
     - IG và điểm ảnh cỏ của mô hình làm s giảm mạnh hơn đối chứng ngẫu nhiên ở 95–100% số ô.
     - Grad-CAM không hơn ngẫu nhiên trong ô (chỉ thắng `random_cell` ở 30–55% số ô).
     - IG không hơn điểm ảnh cỏ của chính mô hình: ở mọi mức xóa, s giảm ít hơn.
-  - Số cụ thể ở `xai_summary.json`. Bản điểm cũ (gồm cả `xai_maps.npz`) lưu ở `data/ket_qua_cu_tau0.001_diem_cu/` (không commit).
+  - Số cụ thể ở `xai_summary.json`. Bản điểm cũ (gồm cả `xai_maps.npz`) lưu ở `data/ket_qua_cu/tau0.001_diem_cu/` (không commit).
 - **Giải thích phản thực** (`results/weeds_counterfactual/`, chạy trên máy) so với điểm cũ:
   - ước lượng khớp mô hình chấm lại 92,3% (điểm cũ 84,9%);
   - chỉ tính các dòng có đổi quyết định: 89,2% (78,2%);
@@ -447,7 +449,7 @@ Người dùng chạy `colab_weeds_cfcheck.ipynb` (thư mục Drive `cfcheck_aut
     - không ô nào đổi quyết định ở k = 0;
     - điểm ở k = 0 trùng từng điểm ảnh với điểm XAI chấm lại. Hai bên chỉ lệch khoảng 1e-17 vì XAI chia trên GPU bằng cách nhân với 1/40000, còn cfcheck chia bằng numpy;
     - so với bản đồ đã lưu: 16 ô lệch 1–2 điểm ảnh (đã biết từ XAI), 1 ô khác k ước lượng, 2 ô khác thứ tự vùng, đều nằm trong 16 ô đó.
-  - Bản điểm cũ lưu ở `data/ket_qua_cu_tau0.001_diem_cu/weeds_cfcheck/`.
+  - Bản điểm cũ lưu ở `data/ket_qua_cu/tau0.001_diem_cu/weeds_cfcheck/`.
 - **Hai lỗi do đổi sang điểm đếm điểm ảnh, sửa ngày 15/11.** Lần review notebook XAI trước đó đã bỏ sót cả hai. Điểm và ngưỡng có thể bằng nhau đúng (hòa), và sai số làm tròn lại quyết định trường hợp hòa:
   - (a) `explain.faithfulness` tính "thắng đối chứng" khi hòa tùy theo làm tròn. Tính lại trên máy từ csv thì lệch 1/181 ô ở Grad-CAM, mức xóa 0,5%. Nay hòa không tính là thắng. Summary của lần chạy Colab không đổi.
   - (b) `decide_conformal` so điểm trên đường trừ dần vùng bị bỏ với ngưỡng đọc từ csv, nên 7/216 ô có k phản thực lệch một vùng. Nay dùng `decision.TIE` = 1e-9.
