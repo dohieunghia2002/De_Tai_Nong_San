@@ -1,15 +1,15 @@
-# Hệ thống hỗ trợ ra quyết định phun thuốc trừ cỏ theo vùng từ ảnh UAV đa phổ (XAI-driven DSS)
+# Hệ thống hỗ trợ ra quyết định phun thuốc trừ cỏ theo ô từ ảnh UAV đa phổ (XAI-driven DSS)
 
 **Tên đề tài do giáo sư giao:** *"Nghiên cứu mô hình hỗ trợ ra quyết định điều hành sản xuất theo thời gian thực tích hợp AI giải thích được (XAI-driven DSS) trong chuỗi chế biến nông sản."*
 
 ## Bài toán
 
-Phun thuốc trừ cỏ đều khắp ruộng thì tốn thuốc và ảnh hưởng môi trường, trong khi cỏ thường chỉ mọc thành từng đám. Ảnh drone đa phổ cho biết chỗ nào có cỏ, nhưng mô hình AI vẫn có lúc nhận nhầm cỏ với cây trồng. Vì vậy phun hoàn toàn theo kết quả AI có thể bỏ sót cỏ hoặc phun thừa.
+Phun thuốc trừ cỏ đều khắp ruộng thì tốn thuốc và ảnh hưởng môi trường, trong khi cỏ thường chỉ mọc thành từng đám. Ảnh UAV đa phổ cho biết chỗ nào có cỏ, nhưng mô hình AI vẫn có lúc nhận nhầm cỏ với cây trồng. Vì vậy phun hoàn toàn theo kết quả AI có thể bỏ sót cỏ hoặc phun thừa.
 
 Hệ thống gồm ba phần:
-1. Mô hình học sâu (DeepLabv3+) phân vùng ảnh drone 5 dải phổ thành nền đất / ngô / cỏ dại.
-2. Mô-đun quyết định chia ruộng thành ô 0,5 m × 0,5 m. Với mỗi ô, nó đưa ra một trong ba quyết định: **phun**, **không phun** hoặc **chưa quyết** (cho người ra kiểm tra). Ngưỡng conformal giới hạn tỉ lệ bỏ sót và tỉ lệ phun nhầm.
-3. Giải thích từng quyết định và kiểm chứng độ trung thực của lời giải thích (chưa làm).
+1. Mô hình học sâu DeepLabv3+ phân vùng ảnh UAV 5 dải phổ thành nền đất / ngô / cỏ dại. Mô hình chính là mô hình đã công bố của tác giả bộ dữ liệu.
+2. Mô-đun quyết định chia ruộng thành ô 0,5 m × 0,5 m. Với mỗi ô, nó đưa ra một trong ba quyết định: **phun**, **không phun** hoặc **chưa chắc** (chuyển cho người ra kiểm tra). Hai ngưỡng conformal theo lớp giới hạn tỉ lệ bỏ sót và tỉ lệ phun nhầm.
+3. Giải thích từng quyết định: giải thích phản thực (bỏ những vùng cỏ 5 cm nào thì quyết định đổi; số vùng được mô hình kiểm chứng), Integrated Gradients và Grad-CAM. Độ trung thực của lời giải thích được kiểm tra bằng phép xóa vùng có đối chứng ngẫu nhiên.
 
 ## Dữ liệu
 
@@ -20,35 +20,29 @@ Hệ thống gồm ba phần:
 - **Input:** ô ảnh 600 × 600 điểm ảnh (1,5 m × 1,5 m ngoài ruộng), 5 dải phổ R, G, B, NIR, RE, ảnh 16 bit.
 - **Output (nhãn):** mặt nạ phân vùng ngữ nghĩa 6 lớp: nền đất, ngô, dền, cỏ lồng vực, cúc dại, cỏ khác. Bài toán 3 lớp gộp các loài cỏ thành một lớp.
 - **Chia tập:** 104 / 26 / 26 ô ảnh train / val / test, chia theo vị trí trên ruộng. Giữ nguyên, không chia lại.
-- **Nhãn phun / không phun** không có sẵn trong dữ liệu. Nhãn này được suy ra từ mặt nạ: một ô cần phun nếu cỏ dại chiếm từ τ diện tích ô trở lên. Hiện dùng τ = 1%, chỉ là ngưỡng minh họa.
+- **Nhãn phun / không phun** không có sẵn trong dữ liệu. Nhãn này được suy ra từ mặt nạ: một ô cần phun nếu cỏ dại chiếm từ τ diện tích ô trở lên. Thiết lập chính dùng τ = 0,1%, nằm trong khoảng ngưỡng kinh tế 0,06–0,31% của Longchamps và cộng sự (2014; ngưỡng của họ tính trên phần đất giữa hai hàng ngô). Kết quả có cho 7 mức τ (`analyze.TAUS`).
 
-## Tình trạng hiện tại (05/11/2026)
+## Kết quả chính (cập nhật 23/11/2026)
 
-Đã chạy thí nghiệm thử 2 lần trên Colab (GPU T4). Lần 2 chỉ đổi batch từ 2 lên 8, mọi thiết lập khác giữ nguyên. Mỗi lần chạy một seed.
+Thiết lập chính: ô 0,5 m, τ = 0,1%, α = β = 0,1, gộp 3 đợt bay trước ngày phun, hiệu chỉnh chéo 2 phần theo vị trí trên tập test (216 ô, trong đó 194 ô cần phun).
 
-**Phân vùng** (nguồn: `results/weeds_pilot*/segmentation_metrics.json`, IoU tính bằng %):
+**Phân vùng** (`results/weeds_authors/authors_vs_paper.json`): chạy trọng số của tác giả bằng mã của đề tài cho đúng số của bài báo gốc, mIoU 82,90% với ảnh 5 dải và 79,33% với ảnh RGB. Bảy lần tự huấn luyện (batch 8, chọn theo val) đạt mIoU 79,25–83,57% (`results/weeds_runs/`).
 
-| | Lần 1 (batch 2) | Lần 2 (batch 8) | Bài báo gốc |
-|---|---|---|---|
-| mIoU test | 58,20 | **79,25** | 82,90 |
-| IoU nền / ngô / cỏ | 97,93 / 36,98 / 39,70 | 98,12 / 65,16 / 74,46 | 98,45 / 72,93 / 77,31 |
+**Tầng quyết định** (`results/weeds_authors/*/decision_metrics.csv`):
 
-**Tầng quyết định** (nguồn: `results/weeds_pilot_b8/decision_metrics.csv`, lần 2):
-- Thiết lập chính: ô 0,5 m, τ = 1%, α = β = 0,1, gộp 3 ngày trước khi phun, hiệu chỉnh chéo 2 phần theo vị trí trên tập test.
-- Có 216 ô lưới, trong đó 108 ô cần phun.
-
-| Chính sách | Giảm thuốc so với phun cả ruộng | Chưa quyết | Bỏ sót | Phun nhầm |
+| Mô hình | Cách quyết định | Bỏ sót | Phun nhầm | Chưa chắc |
 |---|---|---|---|---|
-| Conformal 3 lựa chọn | 49,5% | 6,5% | 0,9% | 1,9% |
-| Plug-in (phun nếu cỏ dự đoán ≥ τ) | 51,4% | 0% | 5,6% | 2,8% |
-| Oracle (biết nhãn thật) | 50,0% | 0% | 0% | 0% |
+| 5 dải | Ba mức (conformal) | 7,2% | 4,5% (1/22 ô) | 3,2% |
+| 5 dải | Ngưỡng cố định | 6,2% | 4,5% (1/22 ô) | 0% |
+| RGB | Ba mức (conformal) | 0% | 4,5% (1/22 ô) | 36,1% |
+| RGB | Ngưỡng cố định | 28,9% | 4,5% (1/22 ô) | 0% |
 
-Kết luận đạt/không đạt (`go_no_go.json`):
-- Lần 1 **không đạt** (NO-GO) vì mIoU thấp.
-- Lần 2 **đạt** (GO): mIoU test ≥ 77,90, giảm thuốc ≥ 30%, chưa quyết ≤ 30%.
-- Tập test nhỏ (26 ô ảnh, 8 vị trí), nên các tỉ lệ trên chỉ dựa trên vài ô lưới.
+- Ở thiết lập chính, với mô hình 5 dải, quy tắc ba mức **không tốt hơn** ngưỡng cố định. Giá trị của nó thể hiện khi mô hình yếu hơn: với mô hình RGB, nó không bỏ sót ô nào, đổi lại 36,1% số ô phải kiểm tra.
+- Ruộng rất nhiều cỏ (194/216 ô cần phun), nên phun theo ô chỉ giảm được tối đa 10,2% diện tích phun.
 
-Việc tiếp theo: xem mục 6 của [`docs/BAN_GIAO_SESSION.md`](docs/BAN_GIAO_SESSION.md).
+**Lời giải thích** (`results/weeds_xai/`, `results/weeds_cfcheck/`, mô hình 5 dải): khi xóa 9 vùng 5 cm, Integrated Gradients hơn đối chứng ngẫu nhiên trong ô ở 180/181 ô phun và chưa chắc, còn Grad-CAM chỉ ở 84/181 ô. Với các ô phun, số vùng 5 cm phải bỏ để ô không còn được quyết định phun, đã kiểm chứng bằng mô hình, có trung vị 10.
+
+Chi tiết: báo cáo tiến độ [`docs/BAO_CAO_TIEN_DO_16_11.md`](docs/BAO_CAO_TIEN_DO_16_11.md) và file bàn giao [`docs/BAN_GIAO_SESSION.md`](docs/BAN_GIAO_SESSION.md).
 
 ## Cách chạy
 
@@ -140,6 +134,7 @@ Các hướng đã bỏ vẫn còn trong lịch sử git: lên men penicillin (c
 
 - Celikkan E., Kunzmann T., Yeskaliyev Y., Itzerott S., Klein N., Herold M. (2025). WeedsGalore: A Multispectral and Multitemporal UAV-based Dataset for Crop and Weed Segmentation in Agricultural Maize Fields. *IEEE/CVF Winter Conference on Applications of Computer Vision (WACV) 2025*, tr. 4767–4777. Bản công khai: [CVF Open Access](https://openaccess.thecvf.com/content/WACV2025/html/Celikkan_WeedsGalore_A_Multispectral_and_Multitemporal_UAV-Based_Dataset_for_Crop_and_WACV_2025_paper.html). Bài gốc của bộ dữ liệu; kết quả phân vùng dùng để so sánh nằm ở Bảng 3.
 - Celikkan E., Saberioon M., Herold M., Klein N. (2023). Semantic Segmentation of Crops and Weeds with Probabilistic Modeling and Uncertainty Quantification. *ICCV 2023 Workshops.*
+- Longchamps L., Panneton B., Simard M.-J., Leroux G. D. (2014). An Imagery-Based Weed Cover Threshold Established Using Expert Knowledge. *Weed Science* 62(1), tr. 177–185. Nguồn của khoảng ngưỡng kinh tế 0,06–0,31%.
 - Melki P., Bombrun L., Diallo B., Dias J., Da Costa J.-P. (2025). Uncertainty Guarantees on Automated Precision Weeding using Conformal Prediction. Bản thảo arXiv:2501.07185. Nguồn của các chỉ số "sprayed ratio", "spray reduction", "spray surplus".
 
 ## Yêu cầu và quy ước

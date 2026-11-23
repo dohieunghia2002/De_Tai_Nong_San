@@ -253,7 +253,7 @@ def main():
     img = Image.new('RGB', (W, H), 'white')
     d = ImageDraw.Draw(img)
     d.text((MARGIN, 26), T('Hệ thống hỗ trợ ra quyết định phun thuốc trừ cỏ từ ảnh UAV đa phổ: sơ đồ xử lý',
-                           'Decision support system for herbicide spraying from multispectral UAV images: pipeline'),
+                           'Decision Support System for herbicide spraying from multispectral UAV images: pipeline'),
            font=font(34, True), fill=DARK)
 
     # input: the RGB composite in front of four offset layers standing for the other bands

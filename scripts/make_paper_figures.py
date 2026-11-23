@@ -271,7 +271,8 @@ def draw_conformal(data, out):
         result = T(f'Áp cho {d["n_ev"]} ô của phần vị trí còn lại: {c[SPRAY]} {dname(SPRAY)}, {c[DEFER]} '
                    f'{dname(DEFER)}, {c[NO_SPRAY]} {dname(NO_SPRAY)}; bỏ sót {d["miss"]}/{n} ô cần phun '
                    f'(ngưỡng cố định: {d["fixed_miss"]}/{n}).',
-                   f'Other location part ({d["n_ev"]} cells): {c[SPRAY]} {dname(SPRAY)}, {c[DEFER]} {dname(DEFER)}, '
+                   f'Other half of the locations ({d["n_ev"]} cells): {c[SPRAY]} {dname(SPRAY)}, {c[DEFER]} '
+                   f'{dname(DEFER)}, '
                    f'{c[NO_SPRAY]} {dname(NO_SPRAY)}; missed {d["miss"]}/{n} cells that need spraying '
                    f'(fixed threshold: {d["fixed_miss"]}/{n}).')
         fig.text(0.06 / FIG_W, (top - 0.02) / fig_h, f'{name}: {what}' if what else name, fontsize=8.5,
@@ -345,7 +346,8 @@ def draw_conformal(data, out):
         if i == len(panels) - 1:
             ax.set_xlabel(T('Lượng cỏ dự đoán trong ô 50 cm × 50 cm (cm²); mỗi chấm là một ô hiệu chỉnh của phần '
                             'vị trí thứ nhất', 'Predicted weed in the 50 cm × 50 cm cell (cm²); each dot is a '
-                            'calibration cell of the first location part'), fontsize=7.5, color=INK2, labelpad=3)
+                            'calibration cell of the first half of the locations'), fontsize=7.5, color=INK2,
+                      labelpad=3)
         top = y_dots - h_axis - (h_gap if i == 0 else 0)
     handles = [Line2D([], [], ls='', marker='o', ms=4, color=INK2, label=T('ô cần phun', 'needs spraying')),
                Line2D([], [], ls='', marker='o', ms=4, mfc='white', mec=INK2, label=T('ô không cần phun', 'no need')),
@@ -565,7 +567,7 @@ def draw_xai(d, out):
         fig.text((x0 + block / 2) / FIG_W, (y0 - 0.07) / fig_h,
                  T(f'tương quan TB giữa các cặp ô: {num(d["corr"][key], 3)}\n'
                    f'phần dương nằm trong ô: {lo_(d["share"][key])}–{hi_(d["share"][key])}%\n{legend}',
-                   f'mean correlation between cells: {num(d["corr"][key], 3)}\n'
+                   f'mean correlation of cell pairs: {num(d["corr"][key], 3)}\n'
                    f'positive part inside the cell: {lo_(d["share"][key])}–{hi_(d["share"][key])}%\n{legend}'),
                  ha='center', va='top', fontsize=7.2, color=INK2, linespacing=1.35)
     fig.savefig(out, dpi=300, facecolor='white')
