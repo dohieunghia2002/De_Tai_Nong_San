@@ -55,3 +55,14 @@ def test_wrap_keeps_every_word_and_the_width():
     assert all(d.textlength(line, font=f) <= 400 for line in lines)
     assert F.wrap(d, 'averyveryverylongword', f, 10) == ['averyveryverylongword']  # a word is never split
     assert F.s(20) == 20 and not F.PAPER  # the module keeps the report's sizes unless --paper sets them
+
+
+def test_paper_width_scales_the_text_and_keeps_the_65_in_figure(monkeypatch):
+    for name in ('SCALE', 'PAPER', 'IMG', 'GAP_X', 'COLS', 'W', 'Y_TAG', 'Y_TITLE', 'Y_IMG', 'ZOOM'):
+        monkeypatch.setattr(F, name, getattr(F, name))  # set_paper changes module globals: restored after the test
+    F.set_paper()
+    assert (F.SCALE, F.ZOOM, F.Y_TAG, F.Y_TITLE, F.Y_IMG) == (1.45, 1.0, 14, 66, 162)  # the 29/11 paper figure
+    F.set_paper(4.8)  # the LNCS text width (12.2 cm)
+    assert F.ZOOM == pytest.approx(6.5 / 4.8) and F.SCALE == pytest.approx(1.45 * 6.5 / 4.8)
+    pt_per_px = 4.8 * 72 / F.W
+    assert F.s(20) * pt_per_px == pytest.approx(7.0, abs=0.2)  # captions about 7 pt in print, as at 6.5 in

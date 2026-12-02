@@ -47,6 +47,10 @@ PAPER_STYLE = {'patch_lw': 0.9, 'patch_halo': 1.8, 'patch_fs': 6, 'patch_num_hal
                'marker_label': False}
 PAPER_WIDTH_IN = 6.5  # the text width of the paper (A4, 2.2 cm margins): the figure is printed at 100 %
 PAPER_WRAP = 118      # characters per line of the 7.5 pt explanation text across that width
+# --lncs: the LNCS template's text width (12.2 cm); one example only (the DEFER cell), drawn as one row of four panels
+# (the 1.5 m tile is left out) with no title, the caption of the paper giving it
+LNCS_WIDTH_IN = 12.2 / 2.54
+LNCS_WRAP = 96
 
 
 def set_paper_style():
@@ -324,25 +328,27 @@ def draw_curve(ax, c, steps, estimate=True, fs=9, fs_axis=9.5, fs_tick=8.5, xlab
         ax.spines[s].set_color('#c3c2b7')
 
 
-def wrapped_lines(key, c, steps, add_to_spray_cm2):
+def wrapped_lines(key, c, steps, add_to_spray_cm2, width=PAPER_WRAP):
     """The explanation text of a row for --paper, wrapped to the printed width: (line, colour) pairs."""
     import textwrap
     return [(part, INK if n < 2 else INK2) for n, line in enumerate(text_lines(key, c, steps, add_to_spray_cm2))
-            for part in textwrap.wrap(line, PAPER_WRAP)]
+            for part in textwrap.wrap(line, width)]
 
 
 # --paper row layout, in inches: title band, panel titles, axes, room under the axes, one text line
 PAPER_ROW = {'title': 0.2, 'panel_titles': 0.28, 'axes': 0.9, 'under': 0.34, 'line': 0.13, 'pad': 0.08}
+LNCS_ROW = {**PAPER_ROW, 'title': 0.0, 'axes': 1.0}  # --lncs: no title, slightly taller panels (four, not five)
 
 
-def paper_row_height(n_lines):
-    p = PAPER_ROW
+def paper_row_height(n_lines, lncs=False):
+    p = LNCS_ROW if lncs else PAPER_ROW
     return p['title'] + p['panel_titles'] + p['axes'] + p['under'] + n_lines * p['line'] + p['pad']
 
 
-def draw_row(sub, i, key, c, steps, rgb, p_cell, add_to_spray_cm2, paper=False):
+def draw_row(sub, i, key, c, steps, rgb, p_cell, add_to_spray_cm2, paper=False, lncs=False):
     """One example. paper: drawn at print size (the row is paper_row_height(len(wrapped_lines(...))) inches tall),
-    with short panel titles; the reading notes then go to the caption of the paper."""
+    with short panel titles; the reading notes then go to the caption of the paper. lncs (with paper): the LNCS
+    layout, four panels without the tile and without a title."""
     import matplotlib.patheffects as pe
     from matplotlib.patches import Rectangle
     name, colour = DECISION[int(c['decision_rescored'])]
@@ -351,17 +357,22 @@ def draw_row(sub, i, key, c, steps, rgb, p_cell, add_to_spray_cm2, paper=False):
     fs = ({'title': 8, 'panel': 7, 'cell': 7, 'tick': 7, 'bar': 7, 'line': 7.5} if paper else
           {'title': 15, 'panel': 10.5, 'cell': 10, 'tick': 8.5, 'bar': 8.5, 'line': 10.5})
     title = TITLES[key].format(i=i, date=T(date_vi(c['tile'])[:5], date_en(c['tile'], year=False)), gap=gap)
-    if paper:  # an empty column keeps the colour bar's labels off the curve's axis
+    if lncs:  # no tile panel; the empty column keeps the colour bar's labels off the curve's axis
+        axs = sub.subplots(1, 5, gridspec_kw={'width_ratios': [1.2, 1.3, 0.25, 1.4, 0.9], 'wspace': 0.4})
+        axs[2].axis('off')
+        axs = [None, axs[0], axs[1], axs[3], axs[4]]
+    elif paper:  # an empty column keeps the colour bar's labels off the curve's axis
         axs = sub.subplots(1, 6, gridspec_kw={'width_ratios': [1, 1, 1.12, 0.22, 1.75, 1.05], 'wspace': 0.35})
         axs[3].axis('off')
         axs = [axs[0], axs[1], axs[2], axs[4], axs[5]]
     else:
         axs = sub.subplots(1, 5, gridspec_kw={'width_ratios': [1, 1, 1.12, 1.75, 1.05], 'wspace': 0.32})
     if paper:
-        lines = wrapped_lines(key, c, steps, add_to_spray_cm2)
-        p, h = PAPER_ROW, paper_row_height(len(lines))
-        sub.suptitle(title, x=0.012, y=1 - 0.03 / h, ha='left', va='top', fontsize=fs['title'], fontweight='bold',
-                     color=INK)
+        lines = wrapped_lines(key, c, steps, add_to_spray_cm2, LNCS_WRAP if lncs else PAPER_WRAP)
+        p, h = (LNCS_ROW if lncs else PAPER_ROW), paper_row_height(len(lines), lncs)
+        if not lncs:
+            sub.suptitle(title, x=0.012, y=1 - 0.03 / h, ha='left', va='top', fontsize=fs['title'], fontweight='bold',
+                         color=INK)
         bottom = (p['under'] + len(lines) * p['line'] + p['pad']) / h
         sub.subplots_adjust(left=0.012, right=0.985, top=bottom + p['axes'] / h, bottom=bottom)
     else:
@@ -371,27 +382,29 @@ def draw_row(sub, i, key, c, steps, rgb, p_cell, add_to_spray_cm2, paper=False):
     k_not = k_or_all(c['k_not_spray_model'])
     k_no = k_or_all(c['k_no_spray_model'])
 
-    # 1. the tile, with the grid and this cell
-    ax = axs[0]
-    ax.imshow(rgb)
-    for t in range(1, TILE // CELL):
-        ax.axhline(t * CELL - 0.5, color='white', lw=0.5 if paper else 1)
-        ax.axvline(t * CELL - 0.5, color='white', lw=0.5 if paper else 1)
-    box = Rectangle((col * CELL - 0.5, r * CELL - 0.5), CELL, CELL, fill=False, edgecolor=colour,
-                    linewidth=1.6 if paper else 3.5)
-    box.set_path_effects([pe.withStroke(linewidth=2.8 if paper else 6, foreground='white')])
-    ax.add_patch(box)
     n = int(c['cell']) + 1
-    ax.text(col * CELL + 10, r * CELL + 12, T(f'ô {n}', f'cell {n}'), color='white', fontsize=fs['cell'],
-            fontweight='bold', va='top', path_effects=[pe.withStroke(linewidth=1.5 if paper else 3, foreground='black')])
-    if paper:  # wider than the image: aligned on its left edge, so it stays inside the figure
-        ax.set_title(T(f'Ô ảnh 1,5 m × 1,5 m\n{c["tile"]}', f'Tile, 1.5 m × 1.5 m\n{c["tile"]}'), fontsize=fs['panel'],
-                     color=INK2, loc='left')
-    else:
-        ax.set_title(T(f'Ô ảnh {c["tile"]} (1,5 m × 1,5 m)\nbay ngày {date_vi(c["tile"])}',
-                       f'Tile {c["tile"]} (1.5 m × 1.5 m)\nflown on {date_en(c["tile"])}'), fontsize=fs['panel'],
-                     color=INK2)
-    clean_axes(ax)
+    # 1. the tile, with the grid and this cell (not in the LNCS layout)
+    ax = axs[0]
+    if ax is not None:
+        ax.imshow(rgb)
+        for t in range(1, TILE // CELL):
+            ax.axhline(t * CELL - 0.5, color='white', lw=0.5 if paper else 1)
+            ax.axvline(t * CELL - 0.5, color='white', lw=0.5 if paper else 1)
+        box = Rectangle((col * CELL - 0.5, r * CELL - 0.5), CELL, CELL, fill=False, edgecolor=colour,
+                        linewidth=1.6 if paper else 3.5)
+        box.set_path_effects([pe.withStroke(linewidth=2.8 if paper else 6, foreground='white')])
+        ax.add_patch(box)
+        ax.text(col * CELL + 10, r * CELL + 12, T(f'ô {n}', f'cell {n}'), color='white', fontsize=fs['cell'],
+                fontweight='bold', va='top',
+                path_effects=[pe.withStroke(linewidth=1.5 if paper else 3, foreground='black')])
+        if paper:  # wider than the image: aligned on its left edge, so it stays inside the figure
+            ax.set_title(T(f'Ô ảnh 1,5 m × 1,5 m\n{c["tile"]}', f'Tile, 1.5 m × 1.5 m\n{c["tile"]}'),
+                         fontsize=fs['panel'], color=INK2, loc='left')
+        else:
+            ax.set_title(T(f'Ô ảnh {c["tile"]} (1,5 m × 1,5 m)\nbay ngày {date_vi(c["tile"])}',
+                           f'Tile {c["tile"]} (1.5 m × 1.5 m)\nflown on {date_en(c["tile"])}'), fontsize=fs['panel'],
+                         color=INK2)
+        clean_axes(ax)
 
     # 2. the cell, with the patches the explanation names (solid: up to leaving SPRAY, dashed: on to NO_SPRAY)
     boxes = patch_boxes(c)
@@ -404,7 +417,7 @@ def draw_row(sub, i, key, c, steps, rgb, p_cell, add_to_spray_cm2, paper=False):
                  if paper else
                  T(f'Ô {n} phóng to (50 cm × 50 cm): {name}\nvùng cần bỏ, mỗi vùng {side} cm × {side} cm',
                    f'Cell {n} enlarged (50 cm × 50 cm): {name}\npatches to remove, each {side} cm × {side} cm'),
-                 fontsize=fs['panel'], color=INK2)
+                 fontsize=fs['panel'], color=INK2, **({'loc': 'left'} if lncs else {}))  # first panel: inside
     clean_axes(ax)
 
     # 3. the model's P(weed) inside the cell (one-hue sequential scale)
@@ -459,7 +472,8 @@ def draw_row(sub, i, key, c, steps, rgb, p_cell, add_to_spray_cm2, paper=False):
 
     if paper:
         for ax in axs[:3]:
-            ax.set_anchor('N')  # the images keep the top of their row; the curve fills its box
+            if ax is not None:
+                ax.set_anchor('N')  # the images keep the top of their row; the curve fills its box
         y0 = (len(lines) * p['line'] + p['pad'] / 2) / h
         for n, (line, ink) in enumerate(lines):
             sub.text(0.012, y0 - n * p['line'] / h, line, fontsize=fs['line'], color=ink, ha='left', va='top')
@@ -590,11 +604,15 @@ def main():
                     help=f'the detailed figure at its printed size ({PAPER_WIDTH_IN} in wide, text 7-8 pt), without '
                          'the reading notes (they go to the caption)')
     ap.add_argument('--lang', choices=('vi', 'en'), default='vi', help='language of the text (en: detailed figure only)')
+    ap.add_argument('--lncs', action='store_true',
+                    help=f'the LNCS figure ({LNCS_WIDTH_IN:.2f} in wide): the DEFER example only, one row of four '
+                         'panels without the tile and without a title (implies --paper)')
     args = ap.parse_args()
     if args.simple and args.lang == 'en':
         ap.error('--lang en draws the detailed figure only, not --simple')
-    if args.simple and args.paper:
-        ap.error('--paper draws the detailed figure, not --simple')
+    if args.simple and (args.paper or args.lncs):
+        ap.error('--paper and --lncs draw the detailed figure, not --simple')
+    args.paper = args.paper or args.lncs
     set_language(args.lang)
     if args.paper:
         set_paper_style()
@@ -610,6 +628,8 @@ def main():
 
     cells, steps = load_inputs(ROOT_DIR)
     examples = pick_examples(cells)
+    if args.lncs:  # one example: the DEFER cell (what the inspector would check first)
+        examples = [(key, c) for key, c in examples if key == 'defer']
     with np.load(args.probs) as p:
         ids, p_crop, p_weed = list(p['ids'].astype(str)), p['p_crop'], p['p_weed']
     with zipfile.ZipFile(args.zip) as zf:
@@ -621,6 +641,11 @@ def main():
     if args.simple:  # sized for an A4 page: 9 in wide, text at least 9 pt
         fig = plt.figure(figsize=(9, 4.6 * len(examples) + 1.3), dpi=200, facecolor='white')
         subs = fig.subfigures(len(examples) + 1, 1, height_ratios=[4.6] * len(examples) + [1.3])
+    elif args.lncs:  # printed at 100 % on the LNCS text width: one row, as tall as its wrapped explanation needs
+        heights = [paper_row_height(len(wrapped_lines(key, c, steps_of[key], c['add_to_spray_cm2'], LNCS_WRAP)), True)
+                   for key, c in examples]
+        fig = plt.figure(figsize=(LNCS_WIDTH_IN, sum(heights)), dpi=300, facecolor='white')
+        subs = fig.subfigures(len(examples), 1, height_ratios=heights, squeeze=False).ravel()
     elif args.paper:  # printed at 100 %: each row as tall as its wrapped explanation needs, no notes row
         heights = [paper_row_height(len(wrapped_lines(key, c, steps_of[key], c['add_to_spray_cm2'])))
                    for key, c in examples]
@@ -640,7 +665,8 @@ def main():
             draw_simple_row(sub, i, key, c, st, np.asarray(rgb)[r * CELL:(r + 1) * CELL, col * CELL:(col + 1) * CELL],
                             p_cell.astype(np.float32))
         else:
-            draw_row(sub, i, key, c, st, rgb, p_cell.astype(np.float32), c['add_to_spray_cm2'], paper=args.paper)
+            draw_row(sub, i, key, c, st, rgb, p_cell.astype(np.float32), c['add_to_spray_cm2'], paper=args.paper,
+                     lncs=args.lncs)
         print(f'example {i} ({key}): {c["tile"]} cell {int(c["cell"]) + 1}, k model {c["k_not_spray_model"]:g} / '
               f'{c["k_no_spray_model"]:g}, estimate {c["k_not_spray_estimate"]:g} / {c["k_no_spray_estimate"]:g}')
     notes = T([

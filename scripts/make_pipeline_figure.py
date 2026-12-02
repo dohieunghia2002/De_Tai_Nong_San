@@ -37,6 +37,9 @@ LANG = 'vi'  # 'en' with --lang en (set_language)
 # --paper (set_paper): the figure is printed 6.5 in wide, so a pixel is about 0.24 pt; text sizes are scaled by SCALE
 # to about 7 pt, the text is wrapped to its column, and the title and notes are left to the caption of the paper
 SCALE, PAPER = 1.0, False
+# --paper --width-in w: printed w inches wide instead of 6.5 (the LNCS text width is 12.2 cm = 4.8 in); every text size,
+# the decision map's included, grows by ZOOM = 6.5 / w, so the text stays about 7 pt in print
+ZOOM = 1.0
 
 
 def s(v):
@@ -44,13 +47,15 @@ def s(v):
     return round(v * SCALE)
 
 
-def set_paper():
-    global SCALE, PAPER, IMG, GAP_X, COLS, W, Y_TAG, Y_TITLE, Y_IMG
-    SCALE, PAPER = 1.45, True
+def set_paper(width_in=6.5):
+    global SCALE, PAPER, IMG, GAP_X, COLS, W, Y_TAG, Y_TITLE, Y_IMG, ZOOM
+    ZOOM = 6.5 / width_in
+    SCALE, PAPER = 1.45 * ZOOM, True
     IMG, GAP_X = 400, 330  # wider gaps for the larger processing-step boxes; the same total width
     COLS = [MARGIN + i * (IMG + GAP_X) for i in range(3)]
     W = COLS[-1] + IMG + MARGIN
-    Y_TAG, Y_TITLE, Y_IMG = 14, 66, 162  # the image stack (40 px above the image) clear of the larger titles
+    # the image stack (40 px above the image) clear of the larger titles; 14, 66, 162 at 6.5 in
+    Y_TAG, Y_TITLE, Y_IMG = 14, 14 + round(52 * ZOOM), 14 + round(148 * ZOOM)
 
 
 def wrap(d, text, f, max_px):
@@ -189,8 +194,9 @@ def legend(d, x, y, items, max_px=None):
     return y + s(32)
 
 
-def decision_map(rgb, cells, cell_px):
-    """Field image with each grid cell tinted by its decision, numbered, and labelled with its predicted weed cover."""
+def decision_map(rgb, cells, cell_px, words=True):
+    """Field image with each grid cell tinted by its decision, numbered, and labelled with its predicted weed cover.
+    words=False (narrow --paper): no decision word in the cell (the tint and the legend give it), a larger cover."""
     base = np.asarray(rgb, dtype=np.float32)
     tint = base.copy()
     n = base.shape[0] // cell_px
@@ -203,12 +209,17 @@ def decision_map(rgb, cells, cell_px):
         d.line([(i * cell_px, 0), (i * cell_px, n * cell_px)], fill='white', width=4)
         d.line([(0, i * cell_px), (n * cell_px, i * cell_px)], fill='white', width=4)
     # sizes on the 600-pixel tile, which is shrunk to IMG: --paper uses larger text with a thinner outline
-    f_num, f_dec, f_cov, step, stroke = (40, 42, 36, 46, 2) if PAPER else (30, 31, 27, 36, 3)
-    shift = 22 if PAPER else 10  # the text block sits a little below the centre, clear of the cell number
+    f_num, f_dec, f_cov, step, stroke = ((*(round(v * ZOOM) for v in (40, 42, 36, 46)), 2) if PAPER
+                                         else (30, 31, 27, 36, 3))
+    shift = round(22 * ZOOM) if PAPER else 10  # the text block sits a little below the centre, clear of the number
     for _, c in cells.iterrows():
         r, k = divmod(int(c['cell']), n)
         d.text((k * cell_px + 12, r * cell_px + 8), str(int(c['cell']) + 1), font=font(f_num, True), fill='white',
                stroke_width=stroke, stroke_fill='black')
+        if not words:  # the cover alone, a little below the centre, clear of the number
+            centred(d, (k + 0.5) * cell_px, (r + 0.5) * cell_px - round(30 * ZOOM) + shift, f'{pct(c["s"])}%',
+                    font(round(44 * ZOOM)), fill='white', stroke_width=stroke, stroke_fill='black')
+            continue
         # one word per line, so 'KHÔNG PHUN' and 'CHƯA CHẮC' fit inside a cell
         # --paper: the cover alone ('weed 0.16%' is wider than a cell at print size); the caption says what it is
         lines = [(w, font(f_dec, True)) for w in DECISION[c['decision']][0].split()] + [
@@ -278,10 +289,14 @@ def main():
     ap.add_argument('--lang', choices=('vi', 'en'), default='vi', help='language of the text in the figure')
     ap.add_argument('--paper', action='store_true', help='text sized for print at 6.5 in (about 7 pt) and wrapped; '
                                                          'no title or notes (the caption of the paper gives them)')
+    ap.add_argument('--width-in', type=float, default=6.5,
+                    help='with --paper: printed width in inches (LNCS: 4.8), text scaled to stay about 7 pt')
     args = ap.parse_args()
     set_language(args.lang)
+    if args.width_in != 6.5 and not args.paper:
+        ap.error('--width-in needs --paper')
     if args.paper:
-        set_paper()
+        set_paper(args.width_in)
     run = Path(args.run)
     test, p_crop, p_weed, t = decisions(args.zip, run)
     args.tile = args.tile or pick_tile(t)
@@ -298,7 +313,8 @@ def main():
     rgb = composite(test['x'][i], (R, G, B), lo, hi)
     pred = np.argmax(np.stack([1 - p_crop[i] - p_weed[i], p_crop[i], p_weed[i]]), axis=0)
     seg = Image.fromarray(np.array([c for _, c in SEG], dtype=np.uint8)[pred])
-    dmap = decision_map(rgb, cells, PRIMARY['cell_size'])
+    narrow = PAPER and ZOOM > 1  # larger text in the same layout: shorter labels, no explanation box
+    dmap = decision_map(rgb, cells, PRIMARY['cell_size'], words=not narrow)
 
     img = Image.new('RGB', (W, 2 * H if PAPER else H), 'white')  # --paper: cropped to its content at the end
     d = ImageDraw.Draw(img)
@@ -323,12 +339,16 @@ def main():
     mid = Y_IMG + IMG / 2
     arrow(d, COLS[0] + IMG + 52, COLS[1] - 12, mid)
     arrow(d, COLS[1] + IMG + 12, COLS[2] - 12, mid)
+    # narrow: two short lines per step, so the boxes stay inside the gaps and under the titles (the caption details them)
     step_box(d, (COLS[0] + IMG + 40 + COLS[1]) / 2, mid - 18,
+             T(['DeepLabv3+', 'phân vùng'], ['DeepLabv3+', 'segmentation']) if narrow else
              T(['Mô hình học sâu', 'DeepLabv3+', 'phân vùng ảnh'], ['Deep learning', 'DeepLabv3+', 'segmentation']),
              100)
     step_box(d, (COLS[1] + IMG + COLS[2]) / 2, mid - 18,
+             T(['Ngưỡng', 'conformal'], ['Conformal', 'thresholds']) if narrow else
              T(['Mô-đun quyết định', f'chia ô {g(cell_m)} m × {g(cell_m)} m,', 'so % cỏ dự đoán', 'với ngưỡng conformal'],
-               ['Decision module', f'{g(cell_m)} m × {g(cell_m)} m cells:', 'predicted weed %', 'vs. conformal thresholds']),
+               ['Decision module', f'{g(cell_m)} m × {g(cell_m)} m cells:', 'predicted weed %',
+                'vs. conformal thresholds']),
              115)
 
     y_cap = Y_IMG + IMG + s(18)
@@ -352,6 +372,13 @@ def main():
     y_leg = max(ends) + s(12) if PAPER else y_cap + 66
     ends = [legend(d, COLS[1], y_leg, SEG, widths[1]), legend(d, COLS[2], y_leg, [v for v in DECISION.values()],
                                                                widths[2])]
+    if narrow:  # no explanation box: the caption and the counterfactual figure of the paper give the explanations
+        img = img.crop((0, 0, W, max(ends) + s(8)))
+        out = Path(args.out)
+        img.save(out)
+        print(f'saved {out} ({out.stat().st_size / 1e6:.1f} MB, {img.size[0]} x {img.size[1]}); decisions on '
+              f'{args.tile}:', {DECISION[k][0]: int((cells['decision'] == k).sum()) for k in DECISION})
+        return
 
     # explanation examples: one cell per decision present on this tile
     examples = [cells[cells['decision'] == SPRAY].nlargest(1, 's'), cells[cells['decision'] == DEFER].head(1),

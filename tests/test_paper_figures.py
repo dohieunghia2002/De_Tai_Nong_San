@@ -133,3 +133,10 @@ def test_number_text_in_both_languages(monkeypatch):
     assert F.num(2.125, 2) == '2.13' and F.pct_text(3.4375) == '3.44' and F.pct_text(0.0) == '0'
     assert [F.ordinal_en(k) for k in (1, 2, 3, 9, 11, 12, 13, 21, 22)] == \
         ['1st', '2nd', '3rd', '9th', '11th', '12th', '13th', '21st', '22nd']
+
+
+def test_out_path_takes_the_format(monkeypatch):
+    monkeypatch.setattr(F, 'LANG', 'en')
+    assert F.out_path('d', 'sensitivity', 'pdf').name == 'do_nhay_tau_en.pdf'
+    assert F.out_path('d', 'sensitivity').name == 'do_nhay_tau_en.png'  # png unless asked: the 29/11 files
+    assert F.LNCS_WIDTH_IN == pytest.approx(12.2 / 2.54) and not F.LNCS

@@ -55,6 +55,10 @@ POLICY = {'plug_in': (('Ngưỡng cố định', 'Fixed threshold'), '#eb6834', 
           'conformal_3way': (('Quy tắc ba mức (đề xuất)', 'Three-level rule (proposed)'), '#2a78d6', 'o')}
 INK, INK2, MUTED, GRID, BAND = '#0b0b0b', '#52514e', '#898781', '#e1e0d9', '#f1f0ec'
 LANG = 'vi'
+# --lncs (sensitivity figure only): drawn at the 12.2 cm text width of the LNCS template (the professor's, 30/11/2026),
+# with shorter panel titles and the 30 % deferral line without the name of the pilot criterion C3
+LNCS = False
+LNCS_WIDTH_IN = 12.2 / 2.54
 
 
 def T(vi, en):
@@ -176,8 +180,8 @@ def style(plt):
                          'xtick.labelsize': 7.5, 'ytick.labelsize': 7.5})
 
 
-def out_path(out_dir, key):
-    return Path(out_dir) / (NAMES[key] + ('_en' if LANG == 'en' else '') + '.png')
+def out_path(out_dir, key, ext='png'):
+    return Path(out_dir) / (NAMES[key] + ('_en' if LANG == 'en' else '') + '.' + ext)
 
 
 # ------------------------------------------------------------------------------------------------ figure: conformal
@@ -448,10 +452,12 @@ def draw_sensitivity(df, out):
     ax_a.text(len(TAUS) - 0.52, lim + 1.2, T(f'giới hạn {num(lim)}%', f'{num(lim)}% limit'), ha='right', va='bottom',
               fontsize=7, color=INK2)
     ax_b.axhline(c3, color=INK2, lw=0.8, ls=(0, (3, 2)), zorder=2)
-    ax_b.text(len(TAUS) - 0.52, c3 + 2, T(f'tiêu chí C3: {num(c3)}%', f'criterion C3: {num(c3)}%'), ha='right',
-              va='bottom', fontsize=7, color=INK2)
-    ax_a.text(main, limits[ax_a][1] - 1.5, T('ngưỡng chính', 'main threshold'), ha='center', va='top', fontsize=7,
-              color=MUTED)
+    ax_b.text(len(TAUS) - 0.52, c3 + 2, f'{num(c3)}%' if LNCS else T(f'tiêu chí C3: {num(c3)}%',
+                                                                     f'criterion C3: {num(c3)}%'),
+              ha='right', va='bottom', fontsize=7, color=INK2)
+    # --lncs: the legend spans the top of the narrower axes, so the label goes to the empty middle of its column
+    ax_a.text(main, 0.45 * limits[ax_a][1] if LNCS else limits[ax_a][1] - 1.5, T('ngưỡng chính', 'main threshold'),
+              ha='center', va='center' if LNCS else 'top', fontsize=7, color=MUTED)
     over = {p: int(df[(df.policy == p)]['over'].sum()) for p in POLICY}
     handles = [Line2D([], [], ls='', marker=mk, ms=4.2, color=col, mec='white', mew=0.4,
                       label=T(f'{vi}: vượt {num(lim)}% ở {over[p]}/{n_cases} trường hợp',
@@ -473,11 +479,13 @@ def draw_sensitivity(df, out):
     ax_b.set_xlabel(T(r'Ngưỡng cần phun $\tau$ (tỉ lệ diện tích ô có cỏ)',
                       r'Spraying threshold $\tau$ (share of the cell area covered by weeds)'), fontsize=7.5,
                     color=INK2)
-    fig.text(0.06 / FIG_W, (fig_h - 0.06) / fig_h,
-             T(f'(a) Tỉ lệ lớn hơn trong hai tỉ lệ bỏ sót và phun nhầm (%), {n_models} mô hình × {len(TAUS)} mức '
-               r'$\tau$; mỗi chấm là một mô hình',
-               f'(a) The larger of the miss rate and the false-spray rate (%), {n_models} models × {len(TAUS)} '
-               r'levels of $\tau$; each dot is one model'), fontsize=8.5, fontweight='bold', color=INK, va='top')
+    title_a = (T('(a) Tỉ lệ lớn hơn trong hai tỉ lệ bỏ sót và phun nhầm (%)',
+                 '(a) The larger of the miss and false-spray rates (%)') if LNCS else  # the rest is in the caption
+               T(f'(a) Tỉ lệ lớn hơn trong hai tỉ lệ bỏ sót và phun nhầm (%), {n_models} mô hình × {len(TAUS)} mức '
+                 r'$\tau$; mỗi chấm là một mô hình',
+                 f'(a) The larger of the miss rate and the false-spray rate (%), {n_models} models × {len(TAUS)} '
+                 r'levels of $\tau$; each dot is one model'))
+    fig.text(0.06 / FIG_W, (fig_h - 0.06) / fig_h, title_a, fontsize=8.5, fontweight='bold', color=INK, va='top')
     fig.text(0.06 / FIG_W, (y_a - 0.12) / fig_h, T('(b) Tỉ lệ chưa chắc của quy tắc ba mức (%)',
                                                    '(b) Deferral rate of the three-level rule (%)'),
              fontsize=8.5, fontweight='bold', color=INK, va='top')
@@ -588,13 +596,20 @@ def draw_xai(d, out):
 
 
 def main():
-    global LANG
+    global LANG, LNCS, FIG_W
     ap = argparse.ArgumentParser()
     ap.add_argument('--fig', choices=('all', *NAMES), default='all')
     ap.add_argument('--lang', choices=('vi', 'en'), default='vi', help='language of the text')
     ap.add_argument('--out-dir', default=str(ROOT_DIR / 'data/bai_bao/hinh'))
+    ap.add_argument('--format', choices=('png', 'pdf'), default='png', help='pdf: vector (text and marks)')
+    ap.add_argument('--lncs', action='store_true',
+                    help=f'the sensitivity figure for the LNCS text width ({LNCS_WIDTH_IN:.2f} in), shorter titles')
     args = ap.parse_args()
     LANG = args.lang
+    if args.lncs:
+        if args.fig != 'sensitivity':
+            ap.error('--lncs draws only the sensitivity figure (the only one of the three kept in the LNCS paper)')
+        LNCS, FIG_W = True, LNCS_WIDTH_IN
     import matplotlib
     matplotlib.use('Agg')
     import matplotlib.pyplot as plt
@@ -606,10 +621,10 @@ def main():
             print(f'conformal {m}: lam_th {d["lo"]:g} cm2 (cell {d["k_lo"]}/{len(d["need"])}), lam_c {d["hi"]:g} cm2 '
                   f'(cell {d["k_hi"]}/{len(d["no"])}); other part: {d["count"]}, misses {d["miss"]}/{d["need_ev"]}, '
                   f'fixed threshold {d["fixed_miss"]}/{d["need_ev"]}')
-        draw_conformal(data, out_path(args.out_dir, 'conformal'))
+        draw_conformal(data, out_path(args.out_dir, 'conformal', args.format))
     if 'sensitivity' in figs:
         df = sensitivity_data()
-        over = draw_sensitivity(df, out_path(args.out_dir, 'sensitivity'))
+        over = draw_sensitivity(df, out_path(args.out_dir, 'sensitivity', args.format))
         deferred = df[df.policy == 'conformal_3way'].deferred
         print(f'sensitivity: {df.model.nunique()} models x {len(TAUS)} tau; above the limit {over}; deferral above '
               f'{CRITERIA["deferred_max"]}: {int((deferred > CRITERIA["deferred_max"] + TIE).sum())}')
@@ -618,9 +633,9 @@ def main():
         print(f'xai: tile {d["tile"]} (of {d["n_tiles"]}), correlation {d["corr"]}, in-cell share grad-cam '
               f'{np.nanmin(d["share"]["grad_cam"]):.3f}-{np.nanmax(d["share"]["grad_cam"]):.3f}, ig '
               f'{np.nanmin(d["share"]["ig"]):.3f}-{np.nanmax(d["share"]["ig"]):.3f}')
-        draw_xai(d, out_path(args.out_dir, 'xai'))
+        draw_xai(d, out_path(args.out_dir, 'xai', args.format))
     for k in figs:
-        p = out_path(args.out_dir, k)
+        p = out_path(args.out_dir, k, args.format)
         print(f'saved {p} ({p.stat().st_size / 1e3:.0f} kB)')
 
 

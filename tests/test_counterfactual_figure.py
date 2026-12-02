@@ -156,3 +156,14 @@ def test_paper_layout_wraps_the_text_and_keeps_the_demo_style(monkeypatch):
     monkeypatch.setattr(F, 'STYLE', dict(F.STYLE))
     F.set_paper_style()
     assert not F.STYLE['threshold_note'] and not F.STYLE['marker_label'] and F.STYLE['patch_lw'] < 2
+
+
+def test_lncs_row_has_no_title_band_and_wraps_narrower():
+    assert F.paper_row_height(3, lncs=True) == pytest.approx(
+        F.paper_row_height(3) - F.PAPER_ROW['title'] + F.LNCS_ROW['axes'] - F.PAPER_ROW['axes'])
+    c = cell_row(SPRAY, 0.016, 1, 2)
+    steps = steps_for([0.016, 0.011, 0.008], [SPRAY, DEFER, NO_SPRAY], [0.016, 0.010, 0.007])
+    narrow = F.wrapped_lines('fragile', c, steps, 0.0, F.LNCS_WRAP)
+    assert all(len(line) <= F.LNCS_WRAP for line, _ in narrow)
+    assert ' '.join(line for line, _ in narrow) == ' '.join(line for line, _ in F.wrapped_lines('fragile', c, steps,
+                                                                                                0.0))
