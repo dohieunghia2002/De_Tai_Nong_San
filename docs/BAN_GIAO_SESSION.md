@@ -219,7 +219,14 @@
      - với hai mô hình của tác giả, ba mức nằm trong giới hạn với cả hai điểm; ngưỡng cố định vượt giới hạn ở 3/4 trường hợp.
    - Bài LNCS đã sửa: mục 3.2 dùng số trên val; Bảng 2 mới "bước nào dùng dữ liệu nào"; đóng góp 4 nhắc việc tách bạch; đoạn lịch sử ở 4.6 viết lại. Không gọi được là "tiêu chí ghi trước", vì kết quả val của cả hai điểm đã tính từ 29/11; bài nói rõ phân tích trên val làm sau, chỉ ủng hộ chứ không quyết định việc chọn điểm. Bảng kết quả ở mục 4.3 (chưa viết) phải có cả hai điểm cho 5 mô hình.
    - Độ dài: Phương pháp nay khoảng 3,6 trang (dàn ý 2,6); bản nháp dư khoảng 1,1 trang, chưa quyết cắt ở đâu.
-   - Tiếp theo: C (đọc toàn văn từng bài trước khi cài; chạy cục bộ), rồi kiểm trang dữ liệu WeedMap.
+   - A đã commit (`9eeaf80`, chưa push).
+   - **C đã làm (02/12):** `src/weeds/baselines.py`, `results/weeds_baselines/baselines.csv`, `tests/test_baselines.py` (6 test đạt; cài lỗi vào Weed top-1 thì test báo lỗi). Đã đọc toàn văn: Geifman & El-Yaniv mục 3 (Algorithm 1, Bổ đề 3.1, Định lý 3.2; bài dùng softmax response và δ = 0,001), Melki mục 2.3 (ba quy tắc), CRC (bản ICLR 2024: phương trình 4, Định lý 1, ví dụ FNR mục 3.1, mục 4.1 về dịch chuyển phân phối cần biết trước trọng số). Tham số đặt trước khi chạy: r* = 0,1; κ = softmax response (của bài) hoặc |s − τ|; δ = 0,001 (của bài) hoặc 0,1; CRC α = 0,1, FNR theo ô ảnh. Kết quả trên 5 mô hình × 7 mức τ = 35 trường hợp:
+     - số trường hợp vượt 10% ở một tỉ lệ: ngưỡng cố định 24, Weed in set 23, Weed top-1 23, Weed singleton 27, SGR-|s − τ|-δ 0,1 là 7, CRC 30 (phun cả ruộng 16/35 trường hợp: CRC không giới hạn phun nhầm), ba mức 6;
+     - SGR theo đúng lựa chọn của bài (softmax response, δ = 0,001) chuyển hết mọi ô ở cả 35 trường hợp. Ví dụ mô hình 5 dải, τ = 0,1%, phần hiệu chỉnh 108 ô: cả 8 lỗi của ngưỡng cố định nằm trong 40 ô có softmax response cao nhất (ô gần đất trống, cùng hiện tượng với entropy), nên bỏ ô theo κ này không bớt lỗi; và với δ = 0,001, 80 ô không có lỗi nào cũng chỉ cho cận 0,105 > 0,1;
+     - SGR với |s − τ| và δ = 0,1: ít lỗi hơn ba mức (113 so với 403) nhưng nhiều ô CHƯA CHẮC hơn (3337 so với 2295) và chỉ bảo đảm tỉ lệ lỗi chung, không theo lớp;
+     - với mô hình 5 dải ở τ = 0,1%, Weed top-1 và Weed singleton trùng Weed in set (hai ngưỡng cắt nhau nên tập không bao giờ có cả hai nhãn).
+   - Bài LNCS: đoạn "Methods for comparison" thêm (iv) hai quy tắc của Melki, (vi) SGR, (vii) CRC; kết quả chưa viết (mục 4). Phương pháp nay khoảng 3,9 trang; bản nháp dư khoảng 1,4 trang.
+   - Tiếp theo: kiểm trang dữ liệu WeedMap (chưa tải), rồi quyết định B1/B2; sau đó viết mục 4 và cắt bớt cho đủ 15 trang.
 
 **Lưu ý kỹ thuật (16/11):**
 - **Nhãn "cần phun":** mọi chỗ xác định ô có cần phun không phải dùng `decision.needs_spray(w, tau)`. Ở τ = 0 ("có cỏ là phun") nó là `w > 0`; viết `w >= tau` thì ô nào cũng thành cần phun.
