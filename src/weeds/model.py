@@ -39,7 +39,12 @@ class ASPP(nn.Module):
 
 
 class DeepLabV3Plus(nn.Module):
-    def __init__(self, in_channels=5, num_classes=3, pretrained_backbone=True, rates=(12, 24, 36)):
+    """backbone_dropout > 0 gives the authors' probabilistic variant (dlv3p_do_*, their nets/deeplabv3plus_do): dropout
+    after ResNet layer1, layer2 and layer3 on the path to ASPP (the low-level features are taken before it). Dropout
+    has no parameters, so both variants share one state dict; MC dropout keeps these layers active at test time."""
+
+    def __init__(self, in_channels=5, num_classes=3, pretrained_backbone=True, rates=(12, 24, 36),
+                 backbone_dropout=0.0):
         super().__init__()
         weights = ResNet50_Weights.IMAGENET1K_V1 if pretrained_backbone else None
         r = resnet50(weights=weights, replace_stride_with_dilation=[False, True, True])  # output stride 8
@@ -47,6 +52,8 @@ class DeepLabV3Plus(nn.Module):
             r.conv1 = nn.Conv2d(in_channels, 64, kernel_size=7, stride=2, padding=3, bias=False)
         self.stem = nn.Sequential(r.conv1, r.bn1, r.relu, r.maxpool)
         self.layer1, self.layer2, self.layer3, self.layer4 = r.layer1, r.layer2, r.layer3, r.layer4
+        self.backbone_dropout = (nn.ModuleList(nn.Dropout(backbone_dropout) for _ in range(3)) if backbone_dropout
+                                 else None)
         self.low_proj = nn.Sequential(nn.Conv2d(256, 48, 1, bias=False), nn.BatchNorm2d(48), nn.ReLU(inplace=True))
         self.aspp = ASPP(2048, rates)
         self.classifier = nn.Sequential(nn.Conv2d(304, 256, 3, padding=1, bias=False), nn.BatchNorm2d(256),
@@ -61,7 +68,11 @@ class DeepLabV3Plus(nn.Module):
     def features(self, x):
         """Decoder features that feed the classifier (stride 4); Grad-CAM (src.weeds.explain) works on them."""
         low = self.layer1(self.stem(x))
-        high = self.layer4(self.layer3(self.layer2(low)))
+        if self.backbone_dropout is None:
+            high = self.layer4(self.layer3(self.layer2(low)))
+        else:
+            d1, d2, d3 = self.backbone_dropout
+            high = self.layer4(d3(self.layer3(d2(self.layer2(d1(low))))))
         out = F.interpolate(self.aspp(high), size=low.shape[-2:], mode='bilinear', align_corners=False)
         return torch.cat([self.low_proj(low), out], dim=1)
 

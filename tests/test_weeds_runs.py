@@ -28,6 +28,13 @@ def test_schedule_labels():
     assert [R.schedule(r) for r in R.RUNS].count('100 epochs fixed') == 3
 
 
+def test_es_seed0_retrains_run_2():
+    """Run 2's folder is lost (01/12/2026): es_seed0 retrains it with run 2's settings (batch 8, seed 0, LEGACY)."""
+    r = next(r for r in R.RUNS if r['name'] == 'es_seed0')
+    assert r['seed'] == 0 and {k: r[k] for k in R.LEGACY} == R.LEGACY
+    assert [x['seed'] for x in R.RUNS if R.schedule(x) == 'early stopping (30)'] == [0, 1, 2]
+
+
 def write_model(d, seg_model, test_miou, deferred):
     d.mkdir(parents=True)
     (d / 'segmentation_metrics.json').write_text(json.dumps(

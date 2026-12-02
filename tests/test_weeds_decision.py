@@ -281,3 +281,67 @@ def test_primary_decisions_match_the_crossfit_metrics():
     for k in ('deferred', 'spray_reduction', 'missed_need_rate', 'false_spray_rate'):
         assert m[k] == pytest.approx(ref[PRIMARY['policy']][k], nan_ok=True)
     assert tuple(t.groupby('fold')['lam_lo'].first()) == pytest.approx(ref[PRIMARY['policy']]['lam_lo'])
+
+
+# the validation split file of WeedsGalore, in its own order (src.weeds.data.split_ids)
+VAL_IDS = ['2023-06-15_0956', '2023-06-06_0953', '2023-05-30_0915', '2023-05-25_0966', '2023-06-06_1043',
+           '2023-05-30_1030', '2023-05-25_1055', '2023-06-06_1039', '2023-05-30_1034', '2023-05-25_1051',
+           '2023-05-30_0912', '2023-05-25_0969', '2023-06-15_0462', '2023-06-06_0463', '2023-05-30_0442',
+           '2023-05-25_0476', '2023-06-06_0391', '2023-05-30_0374', '2023-05-25_0402', '2023-06-06_0395',
+           '2023-05-30_0370', '2023-05-25_0406', '2023-06-06_0460', '2023-05-30_0445', '2023-05-25_0473',
+           '2023-06-06_0956']
+
+
+def test_val_location_folds_join_the_lone_tile_and_alternate():
+    from src.weeds.analyze import val_location_blocks, val_location_folds
+    assert len(location_blocks(VAL_IDS)) == 9  # the last tile forms a block of its own
+    blocks = val_location_blocks(VAL_IDS)
+    assert len(blocks) == 8 and blocks[3] == ['2023-05-30_0912', '2023-05-25_0969', '2023-06-06_0956']
+    assert sorted(t for b in blocks for t in b) == sorted(VAL_IDS)
+    f = val_location_folds(VAL_IDS)
+    assert set(f) == set(VAL_IDS)
+    # the 6 June tile joins the only location without one (4th block, so part 1)
+    assert f['2023-06-06_0956'] == f['2023-05-30_0912'] == f['2023-05-25_0969'] == 1
+    assert [f[b[0]] for b in location_blocks(VAL_IDS)[:8]] == [0, 1, 0, 1, 0, 1, 0, 1]
+    pre = [t for t in VAL_IDS if t[:10] != '2023-06-15']
+    assert sum(f[t] == 0 for t in pre) == sum(f[t] == 1 for t in pre) == 12  # 108 cells of 0.5 m per part
+    # a lone tile whose date two locations lack cannot be placed
+    with pytest.raises(ValueError):
+        val_location_folds(VAL_IDS[:12] + ['2023-06-15_0001'])
+
+
+def test_exchangeable_pooled_miss_rates():
+    from src.weeds.analyze import exchangeable_pooled_miss_rates as rates
+    r = rates(95, 99, reps=20_000, seed=1)
+    assert r.shape == (20_000,) and np.array_equal(r, rates(95, 99, reps=20_000, seed=1))
+    # part A (95 cells) is decided by the 10th lowest of part B (10/100 of new scores fall below it), part B (99
+    # cells) by the 9th lowest of part A (9/96)
+    assert r.mean() == pytest.approx((95 * 10 / 100 + 99 * 9 / 96) / 194, abs=2e-3)
+    assert 0.2 < (r > 0.1).mean() < 0.4  # a single cross-calibration often exceeds the 10 % limit
+    assert np.allclose(r * 194, np.round(r * 194))  # whole cells
+    with pytest.raises(ValueError):
+        rates(5, 99)  # floor(0.1 * 6) = 0: lam_th = -inf
+
+
+def test_fallback_decisions_only_differ_when_lam_hi_is_infinite():
+    from src.weeds.decision import crossfit_fallback, fallback_decisions
+    need = pd.DataFrame({'w': [0.01] * 20, 's': np.linspace(0.002, 0.02, 20)})
+    few_no = pd.DataFrame({'w': [0.0] * 5, 's': [0.0, 0.0005, 0.001, 0.0015, 0.003]})  # 5 < 9: lam_hi = +inf
+    test = pd.DataFrame({'w': [0.0, 0.01, 0.01], 's': [0.0001, 0.0025, 0.03]})
+    d = fallback_decisions(pd.concat([need, few_no]), test, 0.001, 0.1, 0.1)
+    three = decide_conformal(test['s'], lower_threshold(need['s'], 0.1), np.inf)
+    assert DEFER in three and SPRAY not in three  # 'no need' is never ruled out
+    assert d['one_sided'].tolist() == decide_threshold(test['s'], lower_threshold(need['s'], 0.1)).tolist()
+    # max_score: lam_hi = 0.003, the highest score of the 5 cells; the top cell (0.03) is now SPRAY
+    assert d['max_score'].tolist() == decide_conformal(test['s'], lower_threshold(need['s'], 0.1), 0.003).tolist()
+    assert d['max_score'][2] == SPRAY
+    enough_no = pd.DataFrame({'w': [0.0] * 12, 's': np.linspace(0.0, 0.003, 12)})  # 12 >= 9: lam_hi is finite
+    d2 = fallback_decisions(pd.concat([need, enough_no]), test, 0.001, 0.1, 0.1)
+    lam_hi = upper_threshold(enough_no['s'], 0.1)
+    assert np.isfinite(lam_hi)
+    for name in ('one_sided', 'max_score'):
+        assert d2[name].tolist() == decide_conformal(test['s'], lower_threshold(need['s'], 0.1), lam_hi).tolist()
+    cells = pd.concat([need, few_no, test]).reset_index(drop=True)
+    fold = np.arange(len(cells)) % 2
+    out = crossfit_fallback(cells, fold, 0.001, 0.1, 0.1)
+    assert set(out) == {'one_sided', 'max_score'} and all(len(v) == len(cells) for v in out.values())

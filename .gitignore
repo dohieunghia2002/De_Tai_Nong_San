@@ -17,3 +17,5 @@ ket_qua_*.zip
 results/**/probs_*.npz
 # Bản đồ giải thích (XAI) thu nhỏ, khoảng 20 MB, tạo lại được bằng notebook
 results/**/xai_maps.npz
+# Bản đồ độ bất định của MC dropout (entropy, thông tin tương hỗ), tạo lại được bằng notebook
+results/**/mc_uncertainty_*.npz

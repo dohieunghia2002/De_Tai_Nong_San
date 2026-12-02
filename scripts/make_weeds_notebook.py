@@ -2,6 +2,7 @@
 to GitHub. Rerun after any change in src/weeds:  python scripts/make_weeds_notebook.py
   notebooks/colab_weeds_pilot.ipynb    train DeepLabv3+, evaluate, decision layer (pilot runs)
   notebooks/colab_weeds_authors.ipynb  evaluate the authors' released checkpoints, decision layer on their model
+  notebooks/colab_weeds_mcdropout.ipynb  the authors' MC dropout checkpoints (probabilities and uncertainty maps)
   notebooks/colab_weeds_runs.ipynb     further training runs (seeds, schedules) of src/weeds/runs.py
   notebooks/colab_weeds_runs_rescore.ipynb  their decisions again with the current cell score (CPU, no model run)
   notebooks/colab_weeds_xai.ipynb      explanations of the spraying decisions and their faithfulness (src/weeds/explain.py)
@@ -318,6 +319,104 @@ md('''
 write_notebook('colab_weeds_authors.ipynb')
 
 # ---------------------------------------------------------------------------------------------------------------------
+# The authors' probabilistic (MC dropout) checkpoints: an uncertainty baseline for the decision layer
+# ---------------------------------------------------------------------------------------------------------------------
+md('''
+# Mô hình MC dropout của tác giả: bản đồ xác suất và độ bất định
+
+Phản biện của thầy (28/11/2026) đề nghị so tầng quyết định với cách ước lượng độ bất định của chính tác giả WeedsGalore: DeepLabv3+ **MC dropout** (Celikkan và cộng sự, WACV 2025, mục 4.2 và Bảng 6). `ckpts.zip` của tác giả có sẵn hai mô hình này (`dlv3p_do_msi_3`, `dlv3p_do_rgb_3`). Notebook chạy chúng **đúng như tác giả**: dropout p = 0,5 sau 3 khối đầu của ResNet-50, giữ dropout khi suy luận, lấy trung bình softmax của K = 5 lần chạy, dùng entropy của xác suất trung bình làm độ bất định. Kết quả gồm:
+- mIoU test, so với Bảng 6 của bài báo (5 dải: 82,94; RGB: 79,81). Vì mỗi lần chạy lấy dropout ngẫu nhiên nên lệch vài phần trăm điểm là bình thường;
+- bản đồ xác suất trung bình (cùng dạng với các mô hình khác, để chạy tầng quyết định) và bản đồ entropy, thông tin tương hỗ trên tập test (để Claude so sánh trên máy).
+
+Không huấn luyện gì. Thời gian: vài phút trên GPU T4. `ckpts.zip` (887 MB) dùng lại bản đã tải lên Drive ở notebook `colab_weeds_authors.ipynb`; nếu chưa có thì mục 3 tự tải.
+
+**Cách chạy:** *Runtime → Change runtime type → T4 GPU*, rồi *Runtime → Run all*. Nếu một bước bị lỗi, gửi thông báo lỗi cho Claude.
+
+Kết quả nằm trong `MyDrive/De_Tai_Nong_San/weeds_pilot/authors_mcdropout/eval/`. Mục 7 tạo file `ket_qua_weeds_mcdropout.zip` để tải về.
+''')
+
+md('## 1. Kết nối Drive và ghi mã nguồn (chạy ở **mọi** phiên)')
+code(setup_code('''
+RUN = BASE / 'authors_mcdropout'  # MC dropout evaluation of the authors' probabilistic checkpoints
+RESULTS = Path('results/weeds_mcdropout')  # folder inside the downloaded zip
+CKPT_ZIP = BASE / 'authors_ckpts' / 'ckpts.zip'  # shared with colab_weeds_authors.ipynb
+''', "print('Thư mục kết quả:', RUN)"))
+
+md('## 2. Phần A: tải và chuẩn bị dữ liệu (bỏ qua nếu đã có)')
+code(DATA_CODE)
+
+md('## 3. Phần A: mô hình của tác giả trên Drive (887 MB, bỏ qua nếu đã có)')
+code('''
+from src.weeds.authors import CKPT_URL, CKPT_ZIP_BYTES, MC_CKPTS
+
+CKPT_ZIP.parent.mkdir(parents=True, exist_ok=True)
+if not CKPT_ZIP.exists() or CKPT_ZIP.stat().st_size != CKPT_ZIP_BYTES:
+    subprocess.run(['curl', '-L', '--retry', '3', '-o', str(CKPT_ZIP), CKPT_URL], check=True)
+assert CKPT_ZIP.stat().st_size == CKPT_ZIP_BYTES, f'Kích thước ckpts.zip không đúng: {CKPT_ZIP.stat().st_size}'
+print('ckpts.zip đã có trên Drive:', CKPT_ZIP)
+''')
+
+md('''
+## 4. Phần B: kiểm tra GPU, chép dữ liệu và hai mô hình MC dropout về máy Colab
+
+Trước mục này: *Runtime → Change runtime type → T4 GPU*, rồi chạy lại mục 1.
+''')
+code(gpu_code(('val', 'test')))
+code('''
+import zipfile
+from src.weeds.authors import MC_CKPTS  # again here: a GPU session may start at this section after mục 1
+CKPT_DIR = Path('/content/ckpts')
+CKPT_DIR.mkdir(exist_ok=True)
+with zipfile.ZipFile(CKPT_ZIP) as z:
+    for name in MC_CKPTS:
+        member, target = f'ckpts/{name}.pth', CKPT_DIR / f'{name}.pth'
+        if not target.exists() or target.stat().st_size != z.getinfo(member).file_size:
+            tmp = target.with_suffix('.tmp')
+            tmp.write_bytes(z.read(member))
+            tmp.replace(target)
+print(sorted(p.name for p in CKPT_DIR.iterdir()))
+''')
+
+md('''
+## 5. Chạy MC dropout (K = 5) trên tập val và test, so với Bảng 6 của bài báo
+
+Mỗi mô hình in một dòng: mIoU test, mIoU trong bài báo và chênh lệch, rồi IoU ngô và cỏ (đề tài / bài báo).
+''')
+code('''
+EVAL = RUN / 'eval'
+run('src.weeds.authors', '--data', DATA, '--ckpts', CKPT_DIR, '--out', EVAL, '--mc')
+''')
+
+md('## 6. Tầng quyết định trên xác suất trung bình của MC dropout')
+code('''
+for name in MC_CKPTS:
+    print(f'\\n========== {name} ==========')
+    run('src.weeds.analyze', '--data', DATA, '--out', EVAL / name)
+''')
+
+md('## 7. Đóng gói kết quả (không kèm mô hình; khoảng 150 MB vì có bản đồ xác suất và độ bất định)')
+code('''
+ZIP_OUT = BASE / 'ket_qua_weeds_mcdropout.zip'
+with zipfile.ZipFile(ZIP_OUT, 'w', zipfile.ZIP_DEFLATED) as z:
+    for f in sorted(EVAL.rglob('*')):
+        if f.suffix in ('.json', '.csv', '.npz'):
+            z.write(f, RESULTS / f.relative_to(EVAL))
+print('Đã tạo', ZIP_OUT, f'({ZIP_OUT.stat().st_size / 1e6:.1f} MB)')
+''')
+
+md('## 8. Ghi hết dữ liệu lên Drive (chờ dòng "Đã ghi hết" rồi mới đóng phiên)')
+code('''
+drive.flush_and_unmount()
+print('Đã ghi hết dữ liệu lên Drive. Có thể đóng phiên Colab.')
+''')
+
+md('''
+**Bước tiếp theo:** tải `ket_qua_weeds_mcdropout.zip` về thư mục gốc của repo rồi nhờ Claude giải nén (vào `results/weeds_mcdropout/`) và so sánh với tầng quyết định.
+''')
+
+write_notebook('colab_weeds_mcdropout.ipynb')
+
+# ---------------------------------------------------------------------------------------------------------------------
 # Further training runs: seeds and schedules (src/weeds/runs.py), to explain the gap to the paper
 # ---------------------------------------------------------------------------------------------------------------------
 sys.path.insert(0, str(ROOT))
@@ -349,9 +448,9 @@ Lần chạy 2 của đề tài đạt mIoU test 79,25 (1 seed), thấp hơn bà
 | --- | --- | --- | --- | --- |
 {run_table}
 
-Mỗi lần chạy: huấn luyện, rồi đánh giá trên tập test và chạy tầng quyết định cho **hai mô hình**: mô hình có mIoU val cao nhất (như lần chạy 2) và mô hình ở epoch cuối. Lý do: lần chạy 2 có val 83,94 nhưng test chỉ 79,25, còn mô hình của tác giả có val 79,53 và test 82,90; chọn epoch có val cao nhất trong nhiều epoch dao động có thể chọn trúng một epoch "may mắn" trên val. Mô hình epoch cuối của lần chạy 2 cũng được đánh giá ở đầu phiên đầu tiên (vài phút).
+Mỗi lần chạy: huấn luyện, rồi đánh giá trên tập test và chạy tầng quyết định cho **hai mô hình**: mô hình có mIoU val cao nhất (như lần chạy 2) và mô hình ở epoch cuối. Lý do: lần chạy 2 có val 83,94 nhưng test chỉ 79,25, còn mô hình của tác giả có val 79,53 và test 82,90; chọn epoch có val cao nhất trong nhiều epoch dao động có thể chọn trúng một epoch "may mắn" trên val.
 
-Tổng cộng tối đa khoảng 4–4,5 giờ GPU, tức **2 phiên Colab**.
+**Thêm ngày 01/12/2026: `es_seed0`.** Thư mục `run_dlv3p_msi_seed0_b8` của lần chạy 2 không còn trên Drive, nên mô hình epoch cuối của nó không đánh giá được. `es_seed0` huấn luyện lại đúng lịch của lần chạy 2 (seed 0). GPU không cho kết quả lặp lại hoàn toàn, nên đây là một mô hình mới; trong bài, `es_seed0` thay hẳn lần chạy 2 (quyết định trước khi huấn luyện). Sáu lần chạy khác đã xong trên Drive và được bỏ qua, nên phiên này chỉ huấn luyện `es_seed0`: **tối đa khoảng 1 giờ GPU, 1 phiên Colab**. (Ban đầu 6 lần chạy cần khoảng 4–4,5 giờ GPU, tức 2 phiên.)
 
 **Cách chạy:** *Runtime → Change runtime type → T4 GPU*, rồi *Runtime → Run all*. Mỗi phiên tự dừng huấn luyện sau khoảng 3,5 giờ tính từ lúc máy Colab khởi động (chạy lại notebook trên cùng máy không làm đồng hồ đếm lại). Khi thấy dòng "Hết thời gian của phiên này", hôm sau mở lại notebook và **Run all lại**: lần đã xong tự bỏ qua, lần đang dở chạy tiếp từ checkpoint. Cuối notebook có lệnh ghi hết dữ liệu lên Drive; chờ nó xong rồi mới đóng phiên.
 
@@ -363,7 +462,7 @@ Kết quả nằm trong `MyDrive/De_Tai_Nong_San/weeds_pilot/runs/`. Mục cuố
 
 md('## 1. Kết nối Drive và ghi mã nguồn (chạy ở **mọi** phiên)')
 code(setup_code('''
-RUN = BASE / 'runs'  # one folder per run of src/weeds/runs.py; run 2 stays in run_dlv3p_msi_seed0_b8
+RUN = BASE / 'runs'  # one folder per run of src/weeds/runs.py; es_seed0 retrains run 2, whose folder is gone
 RESULTS = Path('results/weeds_runs')  # folder inside the downloaded zip
 ''', "print('Thư mục kết quả:', RUN)"))
 
@@ -383,7 +482,6 @@ from src.weeds.runs import RUNS, by_schedule, summarize, train_args
 # the session clock counts from the start of this Colab VM, so running the notebook again on it does not reset it
 T0 = time.time() - float(Path('/proc/uptime').read_text().split()[0])
 SESSION_HOURS = 3.5  # training stops in time to test, analyse, package and sync to Drive before the Colab limit
-PILOT = BASE / 'run_dlv3p_msi_seed0_b8'  # run 2
 print(f'Máy Colab này đã chạy {(time.time() - T0) / 3600:.2f} giờ; huấn luyện dừng khi đủ {SESSION_HOURS} giờ.')
 ''')
 
@@ -416,12 +514,6 @@ def evaluate_models(out):
         run('src.weeds.train', '--stage', 'test', '--weights', 'last', '--data', DATA, '--out', out)
         run('src.weeds.analyze', '--data', DATA, '--out', out / 'last')
 
-# run 2: only its final-epoch model is new (its checkpoint is kept: it belongs to the earlier notebook)
-if (PILOT / 'last.pt').exists() and not (PILOT / 'last' / 'go_no_go.json').exists():
-    print('========== lần chạy 2: mô hình epoch cuối ==========')
-    run('src.weeds.train', '--stage', 'test', '--weights', 'last', '--data', DATA, '--out', PILOT)
-    run('src.weeds.analyze', '--data', DATA, '--out', PILOT / 'last')
-
 for r in RUNS:
     out = RUN / r['name']
     if not (out / 'train_done.json').exists():
@@ -442,12 +534,11 @@ for r in RUNS:
     print(f"{r['name']}: xong.")
 ''')
 
-md('## 6. Tổng hợp các lần chạy đã xong (kèm lần chạy 2)')
+md('## 6. Tổng hợp các lần chạy đã xong')
 code('''
 import pandas as pd
 pd.set_option('display.width', 220)
-dirs = {'es_seed0 (lần chạy 2)': PILOT, **{r['name']: RUN / r['name'] for r in RUNS}}
-df = summarize(dirs)
+df = summarize({r['name']: RUN / r['name'] for r in RUNS})
 if df.empty:
     print('Chưa có lần chạy nào xong.')
 else:
@@ -468,9 +559,6 @@ with zipfile.ZipFile(ZIP_OUT, 'w', zipfile.ZIP_DEFLATED) as z:
     for f in sorted(RUN.rglob('*')):
         if f.suffix in ('.json', '.csv'):
             z.write(f, RESULTS / f.relative_to(RUN))
-    for f in sorted((PILOT / 'last').glob('*')):  # run 2's final-epoch model
-        if f.suffix in ('.json', '.csv'):
-            z.write(f, RESULTS / 'pilot_b8_seed0' / 'last' / f.name)
 print('Đã tạo', ZIP_OUT, f'({ZIP_OUT.stat().st_size / 1e6:.1f} MB)')
 ''')
 
@@ -481,7 +569,7 @@ print('Đã ghi hết dữ liệu lên Drive. Có thể đóng phiên Colab.')
 ''')
 
 md('''
-**Bước tiếp theo:** khi cả 6 lần đã xong (hoặc muốn xem kết quả giữa chừng), tải `ket_qua_weeds_runs.zip` về, giải nén vào thư mục gốc của repo (sẽ tạo thư mục `results/weeds_runs/`), rồi nhờ Claude phân tích.
+**Bước tiếp theo:** khi mọi lần đã xong (hoặc muốn xem kết quả giữa chừng), tải `ket_qua_weeds_runs.zip` về, giải nén vào thư mục gốc của repo (sẽ tạo thư mục `results/weeds_runs/`), rồi nhờ Claude phân tích.
 ''')
 
 write_notebook('colab_weeds_runs.ipynb')

@@ -3,7 +3,8 @@
   conformal    how the two conformal thresholds come from real calibration cells (the authors' 5-band and RGB
                models, first location part of the test set, main setting), and what they decide on the other part;
   sensitivity  the larger of the two error rates, and the deferral rate, of every model at the 7 spraying thresholds
-               (fixed threshold against the three-level rule; 14 models, 98 cases);
+               (fixed threshold against the three-level rule; 15 models, 105 cases, since es_seed0 replaced run 2 on
+               01/12/2026; the figures of the 29/11 draft were drawn with run 2: 14 models, 98 cases);
   xai          Grad-CAM and integrated-gradients maps of the 9 cells of one tile, each map drawn at its cell's place.
 
 Every number drawn is computed here from results/; the decisions of `conformal` are checked against
@@ -136,11 +137,12 @@ def zones(lo, hi, x_max):
 
 
 def model_dirs():
-    """The result folders of every distinct model of the paper: the authors' 5-band and RGB models, the batch-2 and
-    batch-8 pilots, and each self-trained run at its best validation epoch and at its last epoch (the last epoch only
-    when it is another epoch than the best one), as data/bai_bao/kiem_tra.py counts them."""
-    out = {'msi': AUTHORS['msi'], 'rgb': AUTHORS['rgb'], 'b2': RESULTS / 'weeds_pilot',
-           'b8': RESULTS / 'weeds_pilot_b8'}
+    """The result folders of every distinct model of the paper: the authors' 5-band and RGB models, the batch-2
+    pilot, and each self-trained run of src/weeds/runs.py at its best validation epoch and at its last epoch (the
+    last epoch only when it is another epoch than the best one). The batch-8 pilot (run 2, results/weeds_pilot_b8) is
+    left out: its folder was lost with its final-epoch model, and es_seed0, which retrains it, replaces it in the paper
+    (decided on 01/12/2026 before es_seed0 was trained)."""
+    out = {'msi': AUTHORS['msi'], 'rgb': AUTHORS['rgb'], 'b2': RESULTS / 'weeds_pilot'}
     epoch = lambda d: json.loads((d / 'segmentation_metrics.json').read_text()).get('model', {}).get('epoch')  # noqa
     for run in sorted(p for p in (RESULTS / 'weeds_runs').iterdir() if p.is_dir()):
         out[f'{run.name} (best val)'] = run
@@ -301,10 +303,18 @@ def draw_conformal(data, out):
         bar.set_ylim(0, 1)
         bar.axis('off')
         # threshold names above the bar: the spray threshold to the right of its line, the no-spray one to the left
+        names = []
         for v, sym, side in ((d['lo'], r'\lambda_{\mathrm{th}}', 'left'), (d['hi'], r'\lambda_{\mathrm{c}}', 'right')):
             if np.isfinite(v):
-                bar.text(v, 1.25, f'${sym}$ = {pct_text(v)} cm²', ha=side, va='bottom', fontsize=7.5, color=INK)
-        bar.text(tau_cm2, 1.25, r'$\tau$ = ' + num(tau_cm2, 1), ha='center', va='bottom', fontsize=7.5, color=MUTED)
+                names.append(bar.text(v, 1.25, f'${sym}$ = {pct_text(v)} cm²', ha=side, va='bottom', fontsize=7.5,
+                                      color=INK))
+        # tau in the darker grey of the text (in the light grey of the line it read as a 'T'); its unit is in the
+        # legend, as a longer label would touch the threshold names, which the check below guards against
+        label = bar.text(tau_cm2, 1.25, r'$\tau$ = ' + num(tau_cm2, 1), ha='center', va='bottom', fontsize=7.5,
+                         color=INK2)
+        renderer = fig.canvas.get_renderer()
+        if any(label.get_window_extent(renderer).overlaps(t.get_window_extent(renderer)) for t in names):
+            raise ValueError('the tau label touches a threshold name')
         ax.axvline(tau_cm2, color=MUTED, lw=0.9, ls=(0, (3, 2)), zorder=3)
         # the calibration cells: those that need spraying stacked up, the others down (one level = one dot)
         y_up = [0.7 + lev for lev in up]

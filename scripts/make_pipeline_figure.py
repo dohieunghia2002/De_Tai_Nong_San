@@ -34,6 +34,36 @@ COLS = [MARGIN + i * (IMG + GAP_X) for i in range(3)]
 W, H = COLS[-1] + IMG + MARGIN, 1100
 Y_TAG, Y_TITLE, Y_IMG = 92, 128, 210
 LANG = 'vi'  # 'en' with --lang en (set_language)
+# --paper (set_paper): the figure is printed 6.5 in wide, so a pixel is about 0.24 pt; text sizes are scaled by SCALE
+# to about 7 pt, the text is wrapped to its column, and the title and notes are left to the caption of the paper
+SCALE, PAPER = 1.0, False
+
+
+def s(v):
+    """A size in pixels at the figure's scale (unchanged unless --paper)."""
+    return round(v * SCALE)
+
+
+def set_paper():
+    global SCALE, PAPER, IMG, GAP_X, COLS, W, Y_TAG, Y_TITLE, Y_IMG
+    SCALE, PAPER = 1.45, True
+    IMG, GAP_X = 400, 330  # wider gaps for the larger processing-step boxes; the same total width
+    COLS = [MARGIN + i * (IMG + GAP_X) for i in range(3)]
+    W = COLS[-1] + IMG + MARGIN
+    Y_TAG, Y_TITLE, Y_IMG = 14, 66, 162  # the image stack (40 px above the image) clear of the larger titles
+
+
+def wrap(d, text, f, max_px):
+    """`text` as lines no wider than max_px in font f (words are never split)."""
+    lines, cur = [], ''
+    for word in text.split():
+        trial = f'{cur} {word}'.strip()
+        if cur and d.textlength(trial, font=f) > max_px:
+            lines.append(cur)
+            cur = word
+        else:
+            cur = trial
+    return lines + ([cur] if cur else [])
 
 
 def T(vi, en):
@@ -103,16 +133,16 @@ def arrow(d, x0, x1, y):
 
 def step_box(d, cx, bottom, lines, half_width):
     """Processing step drawn just above its arrow, so the arrow stays fully visible; widened when a line is longer."""
-    f_b, f = font(21, True), font(18)
+    f_b, f = font(s(21), True), font(s(18))
     longest = max(d.textlength(line, font=f_b if i == 0 else f) for i, line in enumerate(lines))
     half_width = max(half_width, math.ceil(longest / 2) + 12)
-    h = 34 + 26 * (len(lines) - 1) + 16
+    h = s(34) + s(26) * (len(lines) - 1) + s(16)
     d.rounded_rectangle([cx - half_width, bottom - h, cx + half_width, bottom], radius=14, fill=(236, 241, 246),
                         outline=TAG, width=3)
-    y = bottom - h + 12
+    y = bottom - h + s(12)
     for i, line in enumerate(lines):
         centred(d, cx, y, line, f_b if i == 0 else f)
-        y += 30 if i == 0 else 26
+        y += s(30) if i == 0 else s(26)
 
 
 def dashed_rect(d, box, dash=14, gap=9, width=3, fill=GREY):
@@ -126,25 +156,37 @@ def dashed_rect(d, box, dash=14, gap=9, width=3, fill=GREY):
 
 
 def header(d, x, tag, title, suffix):
-    f_tag = font(20, True)
+    f_tag = font(s(20), True)
     w = d.textlength(tag, font=f_tag)
-    d.rounded_rectangle([x, Y_TAG, x + w + 24, Y_TAG + 32], radius=8, fill=TAG)
-    d.text((x + 12, Y_TAG + 4), tag, font=f_tag, fill='white')
-    d.text((x, Y_TITLE), title, font=font(25, True), fill=DARK)
-    d.text((x + d.textlength(title + ' ', font=font(25, True)), Y_TITLE + 4), suffix, font=font(21), fill=GREY)
+    d.rounded_rectangle([x, Y_TAG, x + w + 24, Y_TAG + s(32)], radius=8, fill=TAG)
+    d.text((x + 12, Y_TAG + s(4)), tag, font=f_tag, fill='white')
+    d.text((x, Y_TITLE), title, font=font(s(25), True), fill=DARK)
+    d.text((x + d.textlength(title + ' ', font=font(s(25), True)), Y_TITLE + s(4)), suffix, font=font(s(21)), fill=GREY)
 
 
-def captions(d, x, y, lines):
+def captions(d, x, y, lines, max_px=None, sentence=False):
+    """The lines under an image (each wrapped to max_px when given; sentence: the lines are one sentence, joined before
+    wrapping); returns the y below them."""
+    f = font(s(20))
+    if max_px:
+        lines = [part for line in ([' '.join(lines)] if sentence else lines) for part in wrap(d, line, f, max_px)]
     for i, line in enumerate(lines):
-        d.text((x, y + 27 * i), line, font=font(20), fill=DARK)
+        d.text((x, y + s(27) * i), line, font=f, fill=DARK)
+    return y + s(27) * len(lines)
 
 
-def legend(d, x, y, items):
-    f = font(19)
+def legend(d, x, y, items, max_px=None):
+    """Colour boxes with their names in a row, starting a new row past max_px when given; returns the y below."""
+    f = font(s(19))
+    x0 = x
     for name, colour in items:
-        d.rectangle([x, y + 2, x + 22, y + 24], fill=colour, outline='black')
-        d.text((x + 30, y), name, font=f, fill=DARK)
-        x += 30 + d.textlength(name, font=f) + 26
+        width = 30 + d.textlength(name, font=f)
+        if max_px and x > x0 and x + width > x0 + max_px:
+            x, y = x0, y + s(32)
+        d.rectangle([x, y + 2, x + s(22), y + 2 + s(22)], fill=colour, outline='black')
+        d.text((x + s(30), y), name, font=f, fill=DARK)
+        x += s(30) + d.textlength(name, font=f) + 26
+    return y + s(32)
 
 
 def decision_map(rgb, cells, cell_px):
@@ -160,17 +202,21 @@ def decision_map(rgb, cells, cell_px):
     for i in range(1, n):
         d.line([(i * cell_px, 0), (i * cell_px, n * cell_px)], fill='white', width=4)
         d.line([(0, i * cell_px), (n * cell_px, i * cell_px)], fill='white', width=4)
+    # sizes on the 600-pixel tile, which is shrunk to IMG: --paper uses larger text with a thinner outline
+    f_num, f_dec, f_cov, step, stroke = (40, 42, 36, 46, 2) if PAPER else (30, 31, 27, 36, 3)
+    shift = 22 if PAPER else 10  # the text block sits a little below the centre, clear of the cell number
     for _, c in cells.iterrows():
         r, k = divmod(int(c['cell']), n)
-        d.text((k * cell_px + 12, r * cell_px + 8), str(int(c['cell']) + 1), font=font(30, True), fill='white',
-               stroke_width=3, stroke_fill='black')
+        d.text((k * cell_px + 12, r * cell_px + 8), str(int(c['cell']) + 1), font=font(f_num, True), fill='white',
+               stroke_width=stroke, stroke_fill='black')
         # one word per line, so 'KHÔNG PHUN' and 'CHƯA CHẮC' fit inside a cell
-        lines = [(w, font(31, True)) for w in DECISION[c['decision']][0].split()] + [
-            (f'{T("cỏ", "weed")} {pct(c["s"])}%', font(27))]
-        cx, y = (k + 0.5) * cell_px, (r + 0.5) * cell_px - 36 * len(lines) / 2 + 10
+        # --paper: the cover alone ('weed 0.16%' is wider than a cell at print size); the caption says what it is
+        lines = [(w, font(f_dec, True)) for w in DECISION[c['decision']][0].split()] + [
+            (f'{pct(c["s"])}%' if PAPER else f'{T("cỏ", "weed")} {pct(c["s"])}%', font(f_cov))]
+        cx, y = (k + 0.5) * cell_px, (r + 0.5) * cell_px - step * len(lines) / 2 + shift
         for text, f in lines:
-            centred(d, cx, y, text, f, fill='white', stroke_width=3, stroke_fill='black')
-            y += 36
+            centred(d, cx, y, text, f, fill='white', stroke_width=stroke, stroke_fill='black')
+            y += step
     return im
 
 
@@ -230,8 +276,12 @@ def main():
     ap.add_argument('--tile', default=None, help='default: pick_tile, the rule above')
     ap.add_argument('--out', default=str(ROOT_DIR / 'data/weedsgalore/so_do_pipeline.png'))
     ap.add_argument('--lang', choices=('vi', 'en'), default='vi', help='language of the text in the figure')
+    ap.add_argument('--paper', action='store_true', help='text sized for print at 6.5 in (about 7 pt) and wrapped; '
+                                                         'no title or notes (the caption of the paper gives them)')
     args = ap.parse_args()
     set_language(args.lang)
+    if args.paper:
+        set_paper()
     run = Path(args.run)
     test, p_crop, p_weed, t = decisions(args.zip, run)
     args.tile = args.tile or pick_tile(t)
@@ -250,11 +300,12 @@ def main():
     seg = Image.fromarray(np.array([c for _, c in SEG], dtype=np.uint8)[pred])
     dmap = decision_map(rgb, cells, PRIMARY['cell_size'])
 
-    img = Image.new('RGB', (W, H), 'white')
+    img = Image.new('RGB', (W, 2 * H if PAPER else H), 'white')  # --paper: cropped to its content at the end
     d = ImageDraw.Draw(img)
-    d.text((MARGIN, 26), T('Hệ thống hỗ trợ ra quyết định phun thuốc trừ cỏ từ ảnh UAV đa phổ: sơ đồ xử lý',
-                           'Decision Support System for herbicide spraying from multispectral UAV images: pipeline'),
-           font=font(34, True), fill=DARK)
+    if not PAPER:
+        d.text((MARGIN, 26), T('Hệ thống hỗ trợ ra quyết định phun thuốc trừ cỏ từ ảnh UAV đa phổ: sơ đồ xử lý',
+                               'Decision Support System for herbicide spraying from multispectral UAV images: pipeline'),
+               font=font(34, True), fill=DARK)
 
     # input: the RGB composite in front of four offset layers standing for the other bands
     for k in range(4, 0, -1):
@@ -266,8 +317,9 @@ def main():
     img.paste(dmap.resize((IMG, IMG), Image.LANCZOS), (COLS[2], Y_IMG))
 
     header(d, COLS[0], 'INPUT', T('Ảnh drone đa phổ', 'Multispectral UAV image'), '')
-    header(d, COLS[1], 'OUTPUT 1', T('Kết quả phân vùng', 'Segmentation'), T('(segmentation)', '(per pixel)'))
-    header(d, COLS[2], 'OUTPUT 2', T('Kết quả phân lớp từng ô', 'Decision per cell'), '(classification)')
+    header(d, COLS[1], 'OUTPUT 1', T('Kết quả phân vùng', 'Segmentation'),
+           '' if PAPER else T('(segmentation)', '(per pixel)'))
+    header(d, COLS[2], 'OUTPUT 2', T('Kết quả phân lớp từng ô', 'Decision per cell'), '' if PAPER else '(classification)')
     mid = Y_IMG + IMG / 2
     arrow(d, COLS[0] + IMG + 52, COLS[1] - 12, mid)
     arrow(d, COLS[1] + IMG + 12, COLS[2] - 12, mid)
@@ -279,29 +331,67 @@ def main():
                ['Decision module', f'{g(cell_m)} m × {g(cell_m)} m cells:', 'predicted weed %', 'vs. conformal thresholds']),
              115)
 
-    y_cap = Y_IMG + IMG + 18
-    captions(d, COLS[0], y_cap, [T(f'{len(BANDS)} dải phổ: {", ".join(BANDS)} (ảnh 16 bit)',
-                                   f'{len(BANDS)} bands: {", ".join(BANDS)} (16-bit image)'),
-                                 T(f'{TILE} × {TILE} điểm ảnh ≈ {g(tile_m)} m × {g(tile_m)} m',
-                                   f'{TILE} × {TILE} pixels ≈ {g(tile_m)} m × {g(tile_m)} m')])
-    captions(d, COLS[1], y_cap, T(['Mỗi điểm ảnh: nền đất / ngô / cỏ dại, kèm', 'xác suất → bản đồ vị trí cỏ dại'],
-                                  ['Each pixel: soil / maize / weed, with its', 'probability → map of weed locations']))
-    captions(d, COLS[2], y_cap, T([f'Mỗi ô {g(cell_m)} m × {g(cell_m)} m: phun / không phun /',
-                                   'chưa chắc → bản đồ phun cho cả ruộng'],
-                                  [f'Each {g(cell_m)} m × {g(cell_m)} m cell: spray / no spray /',
-                                   'defer → spray map of the whole field']))
-    legend(d, COLS[1], y_cap + 66, SEG)
-    legend(d, COLS[2], y_cap + 66, [v for v in DECISION.values()])
+    y_cap = Y_IMG + IMG + s(18)
+    # --paper: each caption wrapped to its column (up to the next image, or the right margin)
+    widths = [COLS[1] - COLS[0] - 30, COLS[2] - COLS[1] - 30, W - MARGIN - COLS[2]] if PAPER else [None] * 3
+    ends = [captions(d, COLS[0], y_cap, [T(f'{len(BANDS)} dải phổ: {", ".join(BANDS)} (ảnh 16 bit)',
+                                           f'{len(BANDS)} bands: {", ".join(BANDS)} (16-bit image)'),
+                                         T(f'{TILE} × {TILE} điểm ảnh ≈ {g(tile_m)} m × {g(tile_m)} m',
+                                           f'{TILE} × {TILE} pixels ≈ {g(tile_m)} m × {g(tile_m)} m')], widths[0]),
+            captions(d, COLS[1], y_cap, T(['Mỗi điểm ảnh: nền đất / ngô / cỏ dại, kèm', 'xác suất → bản đồ vị trí cỏ dại'],
+                                          ['Each pixel: soil / maize / weed, with its',
+                                           'probability → map of weed locations']), widths[1], sentence=True),
+            captions(d, COLS[2], y_cap,
+                     T([f'Mỗi ô {g(cell_m)} m × {g(cell_m)} m: phun, không phun hoặc chưa chắc → bản đồ phun cho cả '
+                        'ruộng'], [f'Each {g(cell_m)} m × {g(cell_m)} m cell: spray, no spray or defer → spray map of '
+                                   'the whole field']) if PAPER else  # wraps better than the slashes at print size
+                     T([f'Mỗi ô {g(cell_m)} m × {g(cell_m)} m: phun / không phun /',
+                        'chưa chắc → bản đồ phun cho cả ruộng'],
+                       [f'Each {g(cell_m)} m × {g(cell_m)} m cell: spray / no spray /',
+                        'defer → spray map of the whole field']), widths[2], sentence=True)]
+    y_leg = max(ends) + s(12) if PAPER else y_cap + 66
+    ends = [legend(d, COLS[1], y_leg, SEG, widths[1]), legend(d, COLS[2], y_leg, [v for v in DECISION.values()],
+                                                               widths[2])]
 
     # explanation examples: one cell per decision present on this tile
+    examples = [cells[cells['decision'] == SPRAY].nlargest(1, 's'), cells[cells['decision'] == DEFER].head(1),
+                cells[cells['decision'] == NO_SPRAY].nsmallest(1, 's')]
+    box_title = T('Lời giải thích theo quy tắc ngưỡng. Ví dụ trên ô ảnh này:',
+                  'Explanation by the threshold rule. Examples on this tile:')
+    closing = T('Mỗi ô PHUN và CHƯA CHẮC còn có giải thích "bỏ những vùng cỏ nào thì quyết định đổi", đã kiểm chứng '
+                'bằng mô hình (hình giải thích phản thực).',
+                'Every SPRAY and DEFER cell also has a counterfactual explanation ("which weed patches, if removed, '
+                'change the decision"), checked by the model.')
+    if PAPER:  # the box grows with its wrapped lines; the notes under it are left to the caption of the paper
+        y0 = max(ends) + s(20)
+        f, x_text, right = font(s(20)), MARGIN + s(54), W - MARGIN - s(20)
+        d.text((MARGIN + s(20), y0 + s(16)), box_title, font=font(s(22), True), fill=DARK)
+        y = y0 + s(54)
+        for ex in examples:
+            if ex.empty:
+                continue
+            c = ex.iloc[0]
+            d.rectangle([MARGIN + s(22), y + s(3), MARGIN + s(42), y + s(23)], fill=DECISION[c['decision']][1],
+                        outline='black')
+            for line in wrap(d, explanation(c), f, right - x_text):
+                d.text((x_text, y), line, font=f, fill=DARK)
+                y += s(28)
+            y += s(6)
+        for line in wrap(d, closing, f, right - MARGIN - s(22)):
+            d.text((MARGIN + s(22), y + s(4)), line, font=f, fill=GREY)
+            y += s(28)
+        bottom = y + s(20)
+        dashed_rect(d, [MARGIN, y0, W - MARGIN, bottom])
+        img = img.crop((0, 0, W, bottom + MARGIN))
+        out = Path(args.out)
+        img.save(out)
+        print(f'saved {out} ({out.stat().st_size / 1e6:.1f} MB, {img.size[0]} x {img.size[1]}); decisions on '
+              f'{args.tile}:', {DECISION[k][0]: int((cells['decision'] == k).sum()) for k in DECISION})
+        return
     y0 = y_cap + 126
     box = [MARGIN, y0, W - MARGIN, y0 + 206]
     dashed_rect(d, box)
-    d.text((MARGIN + 20, y0 + 16), T('Lời giải thích theo quy tắc ngưỡng. Ví dụ trên ô ảnh này:',
-                                     'Explanation by the threshold rule. Examples on this tile:'),
-           font=font(22, True), fill=DARK)
-    examples = [cells[cells['decision'] == SPRAY].nlargest(1, 's'), cells[cells['decision'] == DEFER].head(1),
-                cells[cells['decision'] == NO_SPRAY].nsmallest(1, 's')]
+    d.text((MARGIN + 20, y0 + 16), box_title, font=font(22, True), fill=DARK)
     y = y0 + 54
     for ex in examples:
         if ex.empty:
@@ -310,10 +400,7 @@ def main():
         d.rectangle([MARGIN + 22, y + 3, MARGIN + 42, y + 23], fill=DECISION[c['decision']][1], outline='black')
         d.text((MARGIN + 54, y), explanation(c), font=font(20), fill=DARK)
         y += 34
-    d.text((MARGIN + 22, y + 6), T('Mỗi ô PHUN và CHƯA CHẮC còn có giải thích "bỏ những vùng cỏ nào thì quyết định '
-                                   'đổi", đã kiểm chứng bằng mô hình (hình giải thích phản thực).',
-                                   'Every SPRAY and DEFER cell also has a counterfactual explanation ("which weed patches, '
-                                   'if removed, change the decision"), checked by the model.'), font=font(20), fill=GREY)
+    d.text((MARGIN + 22, y + 6), closing, font=font(20), fill=GREY)
 
     f_note = font(17)
     y = box[3] + 16

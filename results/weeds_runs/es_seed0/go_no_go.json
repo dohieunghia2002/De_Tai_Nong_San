@@ -1,0 +1,47 @@
+{
+ "verdict": "GO",
+ "checks": {
+  "C1_test_miou": {
+   "value": 82.87453465404995,
+   "required": ">= 77.90",
+   "pass": true
+  },
+  "C2_spray_reduction": {
+   "value": 0.15740740740740744,
+   "required": ">= 0.06111",
+   "pass": true
+  },
+  "C3_deferred": {
+   "value": 0.027777777777777776,
+   "required": "<= 0.3",
+   "pass": true
+  }
+ },
+ "info": {
+  "primary_setting": {
+   "cell_size": 200,
+   "tau": 0.001,
+   "policy": "conformal_3way",
+   "scope": "pre-herbicide pooled",
+   "calibration": "test 2-fold by location",
+   "score": "argmax"
+  },
+  "alpha": 0.1,
+  "beta": 0.1,
+  "missed_need_rate": 0.061855670103092786,
+  "false_spray_rate": 0.0,
+  "infestation": 0.8981481481481481,
+  "oracle_spray_reduction": 0.10185185185185186,
+  "c2_share_of_oracle_min": 0.6,
+  "n_cal_need": 95,
+  "n_cal_no_need": 9,
+  "lam_lo": [
+   0.000875,
+   0.000875
+  ],
+  "lam_hi": [
+   0.0006,
+   0.000725
+  ]
+ }
+}

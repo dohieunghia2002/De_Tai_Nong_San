@@ -76,7 +76,13 @@ def test_model_dirs_drop_a_last_epoch_that_is_the_best_one(tmp_path, monkeypatch
     monkeypatch.setattr(F, 'RESULTS', tmp_path)
     monkeypatch.setattr(F, 'AUTHORS', {'msi': tmp_path / 'm', 'rgb': tmp_path / 'r'})
     keys = list(F.model_dirs())
-    assert keys == ['msi', 'rgb', 'b2', 'b8', 'run_a (best val)', 'run_b (best val)', 'run_b (last epoch)']
+    # run 2 (weeds_pilot_b8) is not a model of the paper any more: es_seed0, a run of weeds_runs, replaced it
+    assert keys == ['msi', 'rgb', 'b2', 'run_a (best val)', 'run_b (best val)', 'run_b (last epoch)']
+
+
+def test_model_dirs_of_the_paper_are_the_15_models():
+    keys = list(F.model_dirs())
+    assert len(keys) == 15 and 'b8' not in keys and 'es_seed0 (best val)' in keys and 'es_seed0 (last epoch)' in keys
 
 
 @pytest.fixture

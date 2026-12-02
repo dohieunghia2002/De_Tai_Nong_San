@@ -23,7 +23,12 @@ RUNS = [  # in order of priority
     {'name': 'e100_seed2', 'seed': 2, 'epochs': 100, 'patience': 100, 'lr_schedule': 'constant'},
     # 100 epochs with the learning rate decayed to zero: a steadier end of training (not in the authors' code)
     {'name': 'e100_cosine_seed0', 'seed': 0, 'epochs': 100, 'patience': 100, 'lr_schedule': 'cosine'},
-    # our pilot schedule (run 2 = seed 0): early stopping after 30 epochs without improvement, at most 200
+    # our pilot schedule (run 2 = seed 0): early stopping after 30 epochs without improvement, at most 200.
+    # es_seed0 (added 01/12/2026) retrains run 2: run 2's Drive folder run_dlv3p_msi_seed0_b8, with its last.pt, is
+    # gone (checked 01/12/2026), so its final-epoch model can never be evaluated. Training on a GPU is not repeatable,
+    # so es_seed0 is a new model, not run 2 again; decided before training: es_seed0 replaces run 2 in the paper,
+    # whatever its result (run 2's results stay in results/weeds_pilot_b8 and git history).
+    {'name': 'es_seed0', 'seed': 0, 'epochs': 200, 'patience': 30, 'lr_schedule': 'constant'},
     {'name': 'es_seed1', 'seed': 1, 'epochs': 200, 'patience': 30, 'lr_schedule': 'constant'},
     {'name': 'es_seed2', 'seed': 2, 'epochs': 200, 'patience': 30, 'lr_schedule': 'constant'},
 ]

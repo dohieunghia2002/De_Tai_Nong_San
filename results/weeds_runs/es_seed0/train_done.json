@@ -1,0 +1,1 @@
+{"reason": "early stopping: no val improvement for 30 epochs", "best_val_miou": 83.8206253189843, "epochs_run": 195, "batch": 8, "lr": 0.001, "seed": 0, "epochs": 200, "patience": 30, "lr_schedule": "constant"}

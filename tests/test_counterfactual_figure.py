@@ -139,3 +139,20 @@ def test_numbers_round_halves_up():
     assert F.pct(78 / 40000) == '0,20' and F.pct(115 / 40000) == '0,29' and F.pct(0.1465) == '14,65'
     # the cm2 of the curves (the demo draws them too): 2.25 cm2 is 36 pixels, which Python's own rounding gave as 2,2
     assert f'{2.25:.1f}' == '2.2' and F.cm2(2.25) == '2,3' and F.cm2(4.375) == '4,4' and F.cm2(366.25) == '366'
+
+
+def test_paper_layout_wraps_the_text_and_keeps_the_demo_style(monkeypatch):
+    c = cell_row(SPRAY, 0.016, 1, 2)
+    steps = steps_for([0.016, 0.011, 0.008], [SPRAY, DEFER, NO_SPRAY], [0.016, 0.010, 0.007])
+    full = F.text_lines('fragile', c, steps, 0.0)
+    lines = F.wrapped_lines('fragile', c, steps, 0.0)
+    assert all(len(line) <= F.PAPER_WRAP for line, _ in lines) and len(lines) > len(full)
+    assert ' '.join(line for line, _ in lines) == ' '.join(full)  # wrapping only, no word lost
+    assert [ink for _, ink in lines][0] == F.INK and lines[-1][1] == F.INK2  # why / what dark, bands grey
+    step = F.paper_row_height(4) - F.paper_row_height(3)
+    assert step == pytest.approx(F.PAPER_ROW['line'])
+    # --paper switches the module's style; the demo draws with the defaults, so they must stay as they were
+    assert F.STYLE['threshold_note'] and F.STYLE['marker_label'] and F.STYLE['patch_lw'] == 2
+    monkeypatch.setattr(F, 'STYLE', dict(F.STYLE))
+    F.set_paper_style()
+    assert not F.STYLE['threshold_note'] and not F.STYLE['marker_label'] and F.STYLE['patch_lw'] < 2

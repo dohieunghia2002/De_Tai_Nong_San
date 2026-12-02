@@ -18,7 +18,7 @@ import numpy as np
 import pandas as pd
 
 from src.weeds.data import (DATES, EXPECTED_TEST_LOCATIONS, PAPER_TEST_3CLASS_MSI, PRE_HERBICIDE_DATES,
-                            load_npz, location_blocks, to_3class)
+                            load_npz, location_blocks, tile_date, to_3class)
 from src.weeds.decision import ANY_WEED, cell_table, crossfit_decisions, evaluate_crossfit, evaluate_policies
 
 CELL_SIZES = (100, 200)                # 0.25 m and 0.5 m cells at 2.5 mm GSD
@@ -62,6 +62,48 @@ def test_location_folds(test_ids):
     if len(blocks) != EXPECTED_TEST_LOCATIONS:
         raise ValueError(f'expected {EXPECTED_TEST_LOCATIONS} test locations, found {len(blocks)}')
     return {t: i % 2 for i, b in enumerate(blocks) for t in b}
+
+
+def exchangeable_pooled_miss_rates(n_a, n_b, alpha=ALPHA, reps=200_000, seed=0, chunk=20_000):
+    """Pooled miss rates of the one-sided conformal rule when the scores of all cells that need spraying are
+    exchangeable (i.i.d. uniform, so no ties): two location parts with n_a and n_b such cells, each decided with the
+    threshold lam_th = a_(floor(alpha (n + 1))) of the other part, a cell being missed when its score is below it. The
+    three-level rule misses no more cells than this rule with the same lam_th. One rate per repetition."""
+    k_a, k_b = (math.floor(alpha * (n + 1) + 1e-9) for n in (n_a, n_b))
+    if min(k_a, k_b) < 1:
+        raise ValueError(f'{n_a} and {n_b} cells: lam_th is -inf, nothing is ever missed')
+    rng = np.random.default_rng(seed)
+    out = []
+    for start in range(0, reps, chunk):
+        m = min(chunk, reps - start)
+        a = np.sort(rng.random((m, n_a)), axis=1)
+        b = np.sort(rng.random((m, n_b)), axis=1)
+        out.append(((a < b[:, [k_b - 1]]).sum(1) + (b < a[:, [k_a - 1]]).sum(1)) / (n_a + n_b))
+    return np.concatenate(out)
+
+
+def val_location_blocks(val_ids):
+    """The 8 field locations of the validation tiles, in file order. The val split file lists one tile
+    (2023-06-06_0956) after its last block, so location_blocks returns it alone; a one-tile block joins the only other
+    block that has no tile of its date (here 2023-05-30_0912 and 2023-05-25_0969, the one location without a 6 June
+    tile)."""
+    blocks = [list(b) for b in location_blocks(val_ids)]
+    for single in [b for b in blocks if len(b) == 1]:
+        date = tile_date(single[0])
+        hosts = [b for b in blocks if len(b) > 1 and all(tile_date(t) != date for t in b)]
+        if len(hosts) != 1:
+            raise ValueError(f'{single[0]}: {len(hosts)} locations lack a tile of {date}, expected exactly one')
+        hosts[0].append(single[0])
+        blocks = [b for b in blocks if b is not single]
+    if len(blocks) != EXPECTED_TEST_LOCATIONS:
+        raise ValueError(f'expected {EXPECTED_TEST_LOCATIONS} validation locations, found {len(blocks)}')
+    return blocks
+
+
+def val_location_folds(val_ids):
+    """Fold 0 / 1 per validation tile, alternating over the 8 locations of val_location_blocks, as
+    test_location_folds does for the test tiles."""
+    return {t: i % 2 for i, b in enumerate(val_location_blocks(val_ids)) for t in b}
 
 
 def primary_decisions(test_cells, fold_of):

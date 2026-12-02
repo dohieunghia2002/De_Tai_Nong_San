@@ -43,3 +43,15 @@ def test_pct_rounds_halves_up():
     # shares of 40 000 pixels whose percentage ends in 5: Python's own rounding gave 0,14 %, 0,40 % and 0,07 %
     assert F.pct(58 / 40000) == '0,15' and F.pct(162 / 40000) == '0,41' and F.pct(30 / 40000) == '0,08'
     assert F.pct(70 / 40000) == '0,18' and F.pct(0.0089) == '0,89'
+
+
+def test_wrap_keeps_every_word_and_the_width():
+    from PIL import Image, ImageDraw
+    d = ImageDraw.Draw(Image.new('RGB', (10, 10)))
+    f = F.font(29)
+    text = 'Each 0.5 m × 0.5 m cell: spray, no spray or defer → spray map of the whole field'
+    lines = F.wrap(d, text, f, 400)
+    assert ' '.join(lines) == text and len(lines) > 1
+    assert all(d.textlength(line, font=f) <= 400 for line in lines)
+    assert F.wrap(d, 'averyveryverylongword', f, 10) == ['averyveryverylongword']  # a word is never split
+    assert F.s(20) == 20 and not F.PAPER  # the module keeps the report's sizes unless --paper sets them

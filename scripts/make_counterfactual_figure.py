@@ -37,6 +37,21 @@ INK, INK2, MUTED, GRID, BAR = '#0b0b0b', '#52514e', '#898781', '#e1e0d9', '#2a78
 # see a few weed pixels differently: 16 of the 216 cells of the main model differ, by 1 or 2 pixels (16/11/2026).
 PIXEL_TOL = 2
 LANG = 'vi'  # 'en' with --lang en (set_language); the demo imports this module and keeps Vietnamese
+# Line widths and the curve's text sizes of the detailed figure (drawn 20 in wide) and of the demo. --paper draws the
+# figure at its printed size (6.5 in wide, text 7-8 pt) and replaces these with PAPER_STYLE (set_paper_style).
+STYLE = {'patch_lw': 2, 'patch_halo': 4, 'patch_fs': 9, 'patch_num_halo': 2.5, 'curve_lw': 2, 'curve_ms': 4.5,
+         'est_lw': 1.8, 'mark_lw': 1.4, 'thr_lw': 0.8, 'grid_lw': 0.6, 'threshold_note': True, 'marker_label': True}
+# at print size the threshold note and the marker label collide with the zone names: the numbers are in the text below
+PAPER_STYLE = {'patch_lw': 0.9, 'patch_halo': 1.8, 'patch_fs': 6, 'patch_num_halo': 1.4, 'curve_lw': 1.1,
+               'curve_ms': 2.2, 'est_lw': 1.0, 'mark_lw': 0.9, 'thr_lw': 0.5, 'grid_lw': 0.4, 'threshold_note': False,
+               'marker_label': False}
+PAPER_WIDTH_IN = 6.5  # the text width of the paper (A4, 2.2 cm margins): the figure is printed at 100 %
+PAPER_WRAP = 118      # characters per line of the 7.5 pt explanation text across that width
+
+
+def set_paper_style():
+    """Draw for print at PAPER_WIDTH_IN (--paper); main() calls it once, before drawing."""
+    STYLE.update(PAPER_STYLE)
 
 
 def T(vi, en):
@@ -227,16 +242,17 @@ def patch_boxes(c):
 def draw_patches(ax, boxes, k_solid, k_dashed, number):
     import matplotlib.patheffects as pe
     from matplotlib.patches import Rectangle
-    halo = [pe.withStroke(linewidth=4, foreground='black')]
+    halo = [pe.withStroke(linewidth=STYLE['patch_halo'], foreground='black')]
     for n, (x, y) in enumerate(boxes[:k_dashed]):
         solid = n < k_solid
-        rect = Rectangle((x - 0.5, y - 0.5), PATCH, PATCH, fill=False, edgecolor='white', linewidth=2,
+        rect = Rectangle((x - 0.5, y - 0.5), PATCH, PATCH, fill=False, edgecolor='white', linewidth=STYLE['patch_lw'],
                          linestyle='-' if solid else (0, (3, 2)))
         rect.set_path_effects(halo)
         ax.add_patch(rect)
         if number:
-            ax.text(x + PATCH / 2 - 0.5, y + PATCH / 2 - 0.5, str(n + 1), color='white', fontsize=9, ha='center',
-                    va='center', fontweight='bold', path_effects=[pe.withStroke(linewidth=2.5, foreground='black')])
+            ax.text(x + PATCH / 2 - 0.5, y + PATCH / 2 - 0.5, str(n + 1), color='white', fontsize=STYLE['patch_fs'],
+                    ha='center', va='center', fontweight='bold',
+                    path_effects=[pe.withStroke(linewidth=STYLE['patch_num_halo'], foreground='black')])
 
 
 def clean_axes(ax):
@@ -264,37 +280,43 @@ def draw_curve(ax, c, steps, estimate=True, fs=9, fs_axis=9.5, fs_tick=8.5, xlab
     zones = ((sp_thr, top, SPRAY, f'{DECISION[SPRAY][0]} ({"≥" if crossed else ">"} {cm2(sp_thr)} cm²)'),
              (no_thr, sp_thr, DEFER, DECISION[DEFER][0]),
              (0, no_thr, NO_SPRAY, f'{DECISION[NO_SPRAY][0]} ({"≤" if crossed else "<"} {cm2(no_thr)} cm²)'))
+    if not STYLE['marker_label']:  # print size: the zones by name only; the thresholds are in the text below
+        zones = tuple((lo_, hi_, d, DECISION[d][0]) for lo_, hi_, d, _ in zones)
     mark = k_not if c['decision_rescored'] == SPRAY else k_no
     right = mark >= 0.6 * k.max()  # the marker line is in the right part: labels go left of it
     named = True
     for lo_, hi_, d, text in zones:
         ax.axhspan(lo_, hi_, color=DECISION[d][1], alpha=0.13, lw=0)
         if hi_ - lo_ >= 0.1 * top:  # named inside the zone where it fits, at the right edge or left of the marker
-            ax.text(mark - 0.3 if right else k.max() + 0.3, (lo_ + hi_) / 2, text + ' ', fontsize=fs, color=INK2,
+            # at print size a tall zone is named near its top, where the curve has already come down
+            y_text = (hi_ - 0.1 * top if not STYLE['marker_label'] and d == SPRAY and hi_ - lo_ > 0.5 * top
+                      else (lo_ + hi_) / 2)
+            ax.text(mark - 0.3 if right else k.max() + 0.3, y_text, text + ' ', fontsize=fs, color=INK2,
                     fontweight='bold', va='center', ha='right')
         else:
             named = False
     for y in (no_thr, sp_thr):
-        ax.axhline(y, color=INK2, lw=0.8)
-    if not named:  # thin zones: the thresholds in one line above them, on the left where the curve is high
+        ax.axhline(y, color=INK2, lw=STYLE['thr_lw'])
+    if not named and STYLE['threshold_note']:  # thin zones: the thresholds in one line above them, on the left
         ax.text(0.2, sp_thr, T(f'ngưỡng phun {cm2(sp_thr)} cm², ngưỡng không phun {cm2(no_thr)} cm²',
                                f'spray threshold {cm2(sp_thr)} cm², no-spray threshold {cm2(no_thr)} cm²'),
                 fontsize=fs - 0.5, color=INK2, va='bottom', ha='left')
     if estimate:
-        ax.plot(k, est, color=INK2, lw=1.8, ls=(0, (4, 2.5)))
-    ax.plot(k, model, color=INK, lw=2, marker='o', ms=4.5)
-    ax.axvline(mark, color=colour if c['decision_rescored'] == SPRAY else DECISION[NO_SPRAY][1], lw=1.4)
+        ax.plot(k, est, color=INK2, lw=STYLE['est_lw'], ls=(0, (4, 2.5)))
+    ax.plot(k, model, color=INK, lw=STYLE['curve_lw'], marker='o', ms=STYLE['curve_ms'])
+    ax.axvline(mark, color=colour if c['decision_rescored'] == SPRAY else DECISION[NO_SPRAY][1], lw=STYLE['mark_lw'])
     label = (T(f'bỏ {mark} vùng → hết PHUN', f'remove {patches_en(mark)} → no longer SPRAY')
              if c['decision_rescored'] == SPRAY else T(f'bỏ {mark} vùng → KHÔNG PHUN', f'remove {patches_en(mark)} → NO SPRAY'))
-    ax.text(mark, top * 0.97, (label + ' ') if right else (' ' + label), fontsize=fs, color=INK, va='top',
-            ha='right' if right else 'left')
+    if STYLE['marker_label']:
+        ax.text(mark, top * 0.97, (label + ' ') if right else (' ' + label), fontsize=fs, color=INK, va='top',
+                ha='right' if right else 'left')
     ax.set_xlim(-0.3, k.max() + 0.3)
     ax.set_ylim(0, top)
     ax.set_xlabel(xlabel, fontsize=fs_axis, color=INK2)
     ax.set_ylabel(ylabel, fontsize=fs_axis, color=INK2)
     ax.xaxis.set_major_locator(MaxNLocator(integer=True))
     ax.tick_params(labelsize=fs_tick, colors=INK2)
-    ax.grid(axis='y', color=GRID, lw=0.6)
+    ax.grid(axis='y', color=GRID, lw=STYLE['grid_lw'])
     ax.set_axisbelow(True)
     for s in ('top', 'right'):
         ax.spines[s].set_visible(False)
@@ -302,15 +324,49 @@ def draw_curve(ax, c, steps, estimate=True, fs=9, fs_axis=9.5, fs_tick=8.5, xlab
         ax.spines[s].set_color('#c3c2b7')
 
 
-def draw_row(sub, i, key, c, steps, rgb, p_cell, add_to_spray_cm2):
+def wrapped_lines(key, c, steps, add_to_spray_cm2):
+    """The explanation text of a row for --paper, wrapped to the printed width: (line, colour) pairs."""
+    import textwrap
+    return [(part, INK if n < 2 else INK2) for n, line in enumerate(text_lines(key, c, steps, add_to_spray_cm2))
+            for part in textwrap.wrap(line, PAPER_WRAP)]
+
+
+# --paper row layout, in inches: title band, panel titles, axes, room under the axes, one text line
+PAPER_ROW = {'title': 0.2, 'panel_titles': 0.28, 'axes': 0.9, 'under': 0.34, 'line': 0.13, 'pad': 0.08}
+
+
+def paper_row_height(n_lines):
+    p = PAPER_ROW
+    return p['title'] + p['panel_titles'] + p['axes'] + p['under'] + n_lines * p['line'] + p['pad']
+
+
+def draw_row(sub, i, key, c, steps, rgb, p_cell, add_to_spray_cm2, paper=False):
+    """One example. paper: drawn at print size (the row is paper_row_height(len(wrapped_lines(...))) inches tall),
+    with short panel titles; the reading notes then go to the caption of the paper."""
     import matplotlib.patheffects as pe
     from matplotlib.patches import Rectangle
     name, colour = DECISION[int(c['decision_rescored'])]
     gap = int(c['k_not_spray_model'] - c['k_not_spray_estimate'])
-    sub.suptitle(TITLES[key].format(i=i, date=T(date_vi(c['tile'])[:5], date_en(c['tile'], year=False)), gap=gap),
-                 x=0.012, ha='left', fontsize=15, fontweight='bold', color=INK)
-    axs = sub.subplots(1, 5, gridspec_kw={'width_ratios': [1, 1, 1.12, 1.75, 1.05], 'wspace': 0.32})
-    sub.subplots_adjust(left=0.012, right=0.99, top=0.84, bottom=0.27)
+    # text sizes in pt: the detailed figure is drawn 20 in wide and shown at about a third of that; --paper at 100 %
+    fs = ({'title': 8, 'panel': 7, 'cell': 7, 'tick': 7, 'bar': 7, 'line': 7.5} if paper else
+          {'title': 15, 'panel': 10.5, 'cell': 10, 'tick': 8.5, 'bar': 8.5, 'line': 10.5})
+    title = TITLES[key].format(i=i, date=T(date_vi(c['tile'])[:5], date_en(c['tile'], year=False)), gap=gap)
+    if paper:  # an empty column keeps the colour bar's labels off the curve's axis
+        axs = sub.subplots(1, 6, gridspec_kw={'width_ratios': [1, 1, 1.12, 0.22, 1.75, 1.05], 'wspace': 0.35})
+        axs[3].axis('off')
+        axs = [axs[0], axs[1], axs[2], axs[4], axs[5]]
+    else:
+        axs = sub.subplots(1, 5, gridspec_kw={'width_ratios': [1, 1, 1.12, 1.75, 1.05], 'wspace': 0.32})
+    if paper:
+        lines = wrapped_lines(key, c, steps, add_to_spray_cm2)
+        p, h = PAPER_ROW, paper_row_height(len(lines))
+        sub.suptitle(title, x=0.012, y=1 - 0.03 / h, ha='left', va='top', fontsize=fs['title'], fontweight='bold',
+                     color=INK)
+        bottom = (p['under'] + len(lines) * p['line'] + p['pad']) / h
+        sub.subplots_adjust(left=0.012, right=0.985, top=bottom + p['axes'] / h, bottom=bottom)
+    else:
+        sub.suptitle(title, x=0.012, ha='left', fontsize=fs['title'], fontweight='bold', color=INK)
+        sub.subplots_adjust(left=0.012, right=0.99, top=0.84, bottom=0.27)
     r, col = divmod(int(c['cell']), TILE // CELL)
     k_not = k_or_all(c['k_not_spray_model'])
     k_no = k_or_all(c['k_no_spray_model'])
@@ -319,16 +375,22 @@ def draw_row(sub, i, key, c, steps, rgb, p_cell, add_to_spray_cm2):
     ax = axs[0]
     ax.imshow(rgb)
     for t in range(1, TILE // CELL):
-        ax.axhline(t * CELL - 0.5, color='white', lw=1)
-        ax.axvline(t * CELL - 0.5, color='white', lw=1)
-    box = Rectangle((col * CELL - 0.5, r * CELL - 0.5), CELL, CELL, fill=False, edgecolor=colour, linewidth=3.5)
-    box.set_path_effects([pe.withStroke(linewidth=6, foreground='white')])
+        ax.axhline(t * CELL - 0.5, color='white', lw=0.5 if paper else 1)
+        ax.axvline(t * CELL - 0.5, color='white', lw=0.5 if paper else 1)
+    box = Rectangle((col * CELL - 0.5, r * CELL - 0.5), CELL, CELL, fill=False, edgecolor=colour,
+                    linewidth=1.6 if paper else 3.5)
+    box.set_path_effects([pe.withStroke(linewidth=2.8 if paper else 6, foreground='white')])
     ax.add_patch(box)
     n = int(c['cell']) + 1
-    ax.text(col * CELL + 10, r * CELL + 12, T(f'ô {n}', f'cell {n}'), color='white', fontsize=10,
-            fontweight='bold', va='top', path_effects=[pe.withStroke(linewidth=3, foreground='black')])
-    ax.set_title(T(f'Ô ảnh {c["tile"]} (1,5 m × 1,5 m)\nbay ngày {date_vi(c["tile"])}',
-                   f'Tile {c["tile"]} (1.5 m × 1.5 m)\nflown on {date_en(c["tile"])}'), fontsize=10.5, color=INK2)
+    ax.text(col * CELL + 10, r * CELL + 12, T(f'ô {n}', f'cell {n}'), color='white', fontsize=fs['cell'],
+            fontweight='bold', va='top', path_effects=[pe.withStroke(linewidth=1.5 if paper else 3, foreground='black')])
+    if paper:  # wider than the image: aligned on its left edge, so it stays inside the figure
+        ax.set_title(T(f'Ô ảnh 1,5 m × 1,5 m\n{c["tile"]}', f'Tile, 1.5 m × 1.5 m\n{c["tile"]}'), fontsize=fs['panel'],
+                     color=INK2, loc='left')
+    else:
+        ax.set_title(T(f'Ô ảnh {c["tile"]} (1,5 m × 1,5 m)\nbay ngày {date_vi(c["tile"])}',
+                       f'Tile {c["tile"]} (1.5 m × 1.5 m)\nflown on {date_en(c["tile"])}'), fontsize=fs['panel'],
+                     color=INK2)
     clean_axes(ax)
 
     # 2. the cell, with the patches the explanation names (solid: up to leaving SPRAY, dashed: on to NO_SPRAY)
@@ -338,30 +400,39 @@ def draw_row(sub, i, key, c, steps, rgb, p_cell, add_to_spray_cm2):
     ax.imshow(np.asarray(rgb)[r * CELL:(r + 1) * CELL, col * CELL:(col + 1) * CELL])
     draw_patches(ax, boxes, solid, k_no, number=k_no <= NUMBERED)
     side = num(PATCH_CM)
-    ax.set_title(T(f'Ô {n} phóng to (50 cm × 50 cm): {name}\nvùng cần bỏ, mỗi vùng {side} cm × {side} cm',
+    ax.set_title(T(f'Ô {n}: {name}\nvùng cần bỏ ({side} cm)', f'Cell {n}: {name}\npatches to remove ({side} cm)')
+                 if paper else
+                 T(f'Ô {n} phóng to (50 cm × 50 cm): {name}\nvùng cần bỏ, mỗi vùng {side} cm × {side} cm',
                    f'Cell {n} enlarged (50 cm × 50 cm): {name}\npatches to remove, each {side} cm × {side} cm'),
-                 fontsize=10.5, color=INK2)
+                 fontsize=fs['panel'], color=INK2)
     clean_axes(ax)
 
     # 3. the model's P(weed) inside the cell (one-hue sequential scale)
     ax = axs[2]
     im = ax.imshow(p_cell, cmap='Reds', vmin=0, vmax=1, interpolation='nearest')
     draw_patches(ax, boxes, solid, k_no, number=k_no <= NUMBERED)
-    ax.set_title(T('Xác suất cỏ dự đoán\n(mô hình phân vùng)', 'Predicted weed probability\n(segmentation model)'),
-                 fontsize=10.5, color=INK2)
+    ax.set_title(T('Xác suất cỏ\n(mô hình phân vùng)', 'Weed probability\n(model)') if paper else
+                 T('Xác suất cỏ dự đoán\n(mô hình phân vùng)', 'Predicted weed probability\n(segmentation model)'),
+                 fontsize=fs['panel'], color=INK2)
     clean_axes(ax)
     cb = sub.colorbar(im, ax=ax, fraction=0.046, pad=0.03, ticks=[0, 0.5, 1])
     cb.ax.set_yticklabels(['0', T('0,5', '0.5'), '1'])
-    cb.ax.tick_params(labelsize=8.5, colors=INK2, length=2)
+    cb.ax.tick_params(labelsize=fs['tick'], colors=INK2, length=2)
     cb.outline.set_visible(False)
 
     # 4. predicted weed area as patches are removed, against the decision zones
     ax = axs[3]
-    draw_curve(ax, c, steps, estimate=True)
-    # the two lines differ by style, and the title says which is which (an in-plot legend collides with the curves)
-    ax.set_title(T('Lượng cỏ dự đoán khi bỏ dần từng vùng\nđường liền có chấm: mô hình chấm lại · đường đứt: ước lượng '
-                   'nhanh', 'Predicted weed as patches are removed\nsolid with dots: model rescoring · dashed: fast '
-                   'estimate'), fontsize=10.5, color=INK2)
+    if paper:  # the line styles are explained in the caption
+        draw_curve(ax, c, steps, estimate=True, fs=fs['panel'], fs_axis=fs['panel'], fs_tick=fs['tick'],
+                   xlabel=T('số vùng đã bỏ', 'patches removed'), ylabel='')
+        ax.set_title(T('Cỏ dự đoán (cm²)\nkhi bỏ dần từng vùng', 'Predicted weed (cm²)\nas patches are removed'),
+                     fontsize=fs['panel'], color=INK2)
+    else:
+        draw_curve(ax, c, steps, estimate=True)
+        # the two lines differ by style, and the title says which is which (an in-plot legend collides with the curves)
+        ax.set_title(T('Lượng cỏ dự đoán khi bỏ dần từng vùng\nđường liền có chấm: mô hình chấm lại · đường đứt: ước '
+                       'lượng nhanh', 'Predicted weed as patches are removed\nsolid with dots: model rescoring · dashed: '
+                       'fast estimate'), fontsize=fs['panel'], color=INK2)
 
     # 5. bands behind the score: integrated gradients from bare soil, in cm^2 of predicted weed (they add up to it)
     ax = axs[4]
@@ -369,24 +440,32 @@ def draw_row(sub, i, key, c, steps, rgb, p_cell, add_to_spray_cm2):
     vals = np.array([per_band[b] for b in BANDS])
     y = np.arange(len(BANDS))[::-1]
     ax.barh(y, vals, color=BAR, height=0.62)
-    ax.axvline(0, color='#c3c2b7', lw=1)
+    ax.axvline(0, color='#c3c2b7', lw=0.6 if paper else 1)
     span = vals.max() - min(vals.min(), 0)
     ax.set_xlim(min(vals.min(), 0) - (0.4 * span if vals.min() < 0 else 0.05 * span), vals.max() + 0.4 * span)
     for yy, v in zip(y, vals):
         ax.text(v + (0.03 if v >= 0 else -0.03) * span, yy, signed(v), va='center', ha='left' if v >= 0 else 'right',
-                fontsize=8.5, color=INK)
-    ax.set_yticks(y, BANDS, fontsize=9, color=INK2)
+                fontsize=fs['bar'], color=INK)
+    ax.set_yticks(y, BANDS, fontsize=fs['tick'] if paper else 9, color=INK2)
     ax.tick_params(axis='y', length=0)
     ax.set_xticks([])
     for s in ax.spines.values():
         s.set_visible(False)
     total = num(sum(vals))
-    ax.set_title(T(f'Dải phổ đóng góp vào xác suất cỏ của ô\n(IG so với đất trống, cm²; tổng {total} cm²)',
+    ax.set_title(T(f'IG theo dải phổ\n(cm², tổng {total} cm²)', f'IG by band\n(cm², total {total} cm²)') if paper else
+                 T(f'Dải phổ đóng góp vào xác suất cỏ của ô\n(IG so với đất trống, cm²; tổng {total} cm²)',
                    f"Band contributions to the cell's weed probability\n(IG from bare soil, cm²; total {total} cm²)"),
-                 fontsize=10.5, color=INK2)
+                 fontsize=fs['panel'], color=INK2)
 
+    if paper:
+        for ax in axs[:3]:
+            ax.set_anchor('N')  # the images keep the top of their row; the curve fills its box
+        y0 = (len(lines) * p['line'] + p['pad'] / 2) / h
+        for n, (line, ink) in enumerate(lines):
+            sub.text(0.012, y0 - n * p['line'] / h, line, fontsize=fs['line'], color=ink, ha='left', va='top')
+        return
     for n, line in enumerate(text_lines(key, c, steps, add_to_spray_cm2)):
-        sub.text(0.012, 0.165 - 0.06 * n, line, fontsize=10.5, color=INK if n < 2 else INK2, ha='left', va='top')
+        sub.text(0.012, 0.165 - 0.06 * n, line, fontsize=fs['line'], color=INK if n < 2 else INK2, ha='left', va='top')
 
 
 SIMPLE_TITLES = {'fragile': 'Ví dụ {i}. Ô PHUN sát ngưỡng', 'defer': 'Ví dụ {i}. Ô CHƯA CHẮC',
@@ -507,11 +586,18 @@ def main():
     ap.add_argument('--out', default=None, help='default: data/weedsgalore/hinh_giai_thich_phan_thuc.png, or '
                                                  'hinh_giai_thich_don_gian.png with --simple')
     ap.add_argument('--simple', action='store_true', help='simple layout for print: cell and curve only')
+    ap.add_argument('--paper', action='store_true',
+                    help=f'the detailed figure at its printed size ({PAPER_WIDTH_IN} in wide, text 7-8 pt), without '
+                         'the reading notes (they go to the caption)')
     ap.add_argument('--lang', choices=('vi', 'en'), default='vi', help='language of the text (en: detailed figure only)')
     args = ap.parse_args()
     if args.simple and args.lang == 'en':
         ap.error('--lang en draws the detailed figure only, not --simple')
+    if args.simple and args.paper:
+        ap.error('--paper draws the detailed figure, not --simple')
     set_language(args.lang)
+    if args.paper:
+        set_paper_style()
     if args.out is None:
         args.out = str(ROOT_DIR / 'data/weedsgalore' / ('hinh_giai_thich_don_gian.png' if args.simple
                                                         else 'hinh_giai_thich_phan_thuc.png'))
@@ -530,9 +616,16 @@ def main():
         lo, hi = band_limits(zf, sorted(t for s in SPLITS for t in split_ids(zf, s)))  # as the preview images
         tiles = {c['tile']: read_tile(zf, c['tile'])[0] for _, c in examples}
 
+    steps_of = {key: steps[(steps['tile'] == c['tile']) & (steps['cell'] == c['cell'])].sort_values('k')
+                for key, c in examples}
     if args.simple:  # sized for an A4 page: 9 in wide, text at least 9 pt
         fig = plt.figure(figsize=(9, 4.6 * len(examples) + 1.3), dpi=200, facecolor='white')
         subs = fig.subfigures(len(examples) + 1, 1, height_ratios=[4.6] * len(examples) + [1.3])
+    elif args.paper:  # printed at 100 %: each row as tall as its wrapped explanation needs, no notes row
+        heights = [paper_row_height(len(wrapped_lines(key, c, steps_of[key], c['add_to_spray_cm2'])))
+                   for key, c in examples]
+        fig = plt.figure(figsize=(PAPER_WIDTH_IN, sum(heights)), dpi=300, facecolor='white')
+        subs = fig.subfigures(len(examples), 1, height_ratios=heights)
     else:
         fig = plt.figure(figsize=(20, 5.0 * len(examples) + 1.3), dpi=110, facecolor='white')
         subs = fig.subfigures(len(examples) + 1, 1, height_ratios=[5.0] * len(examples) + [1.3])
@@ -541,13 +634,13 @@ def main():
         row, sl = ids.index(c['tile']), (slice(r * CELL, (r + 1) * CELL), slice(col * CELL, (col + 1) * CELL))
         p_cell = p_weed[row][sl]  # (row: the tile's row in the maps; i stays the example's number in the titles)
         check_example(c, predicted_weed(p_crop[row][sl], p_cell))
-        st = steps[(steps['tile'] == c['tile']) & (steps['cell'] == c['cell'])].sort_values('k')
+        st = steps_of[key]
         rgb = composite(tiles[c['tile']], (R, G, B), lo, hi)
         if args.simple:
             draw_simple_row(sub, i, key, c, st, np.asarray(rgb)[r * CELL:(r + 1) * CELL, col * CELL:(col + 1) * CELL],
                             p_cell.astype(np.float32))
         else:
-            draw_row(sub, i, key, c, st, rgb, p_cell.astype(np.float32), c['add_to_spray_cm2'])
+            draw_row(sub, i, key, c, st, rgb, p_cell.astype(np.float32), c['add_to_spray_cm2'], paper=args.paper)
         print(f'example {i} ({key}): {c["tile"]} cell {int(c["cell"]) + 1}, k model {c["k_not_spray_model"]:g} / '
               f'{c["k_no_spray_model"]:g}, estimate {c["k_not_spray_estimate"]:g} / {c["k_no_spray_estimate"]:g}')
     notes = T([
@@ -575,7 +668,7 @@ def main():
         'of Longchamps et al., 2014). Data: WeedsGalore (Celikkan et al., WACV 2025), CC BY 4.0.'])
     if args.simple:
         put_lines(subs[-1], SIMPLE_NOTES, 0.94, 9, 0.13, 130, [INK2] * len(SIMPLE_NOTES))  # 0.17 in a line, as before
-    else:
+    elif not args.paper:
         for n, line in enumerate(notes):
             subs[-1].text(0.012, 0.86 - 0.2 * n, line, fontsize=10, color=INK2, ha='left', va='top')
     out = Path(args.out)

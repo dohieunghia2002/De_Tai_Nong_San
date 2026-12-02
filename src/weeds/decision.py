@@ -190,3 +190,32 @@ def evaluate_crossfit(cells, fold, tau, alpha, beta):
             'n_cal_no_need': min(i['n_cal_no_need'] for i in per_fold)}
     return [{'policy': name, 'tau': tau, 'alpha': alpha, 'beta': beta, **info, **decision_metrics(d, need, w, crop)}
             for name, d in policies.items()]
+
+
+def fallback_decisions(cal, test, tau, alpha, beta):
+    """Two ways, suggested in the review of the paper (28/11/2026), to keep SPRAY possible when the calibration cells
+    that do not need spraying are too few for upper_threshold (fewer than 9 at beta = 0.1, so lam_hi = +inf); neither
+    keeps the false-spray guarantee:
+      one_sided  decide with lam_lo alone, SPRAY when s >= lam_lo (the 'Weed in set' rule, conformal_miss_only);
+      max_score  lam_hi = the highest score of those cells, which bounds false sprays only by 1 / (n0 + 1).
+    Where lam_hi is finite, or there is no such cell at all, both are the three-level rule."""
+    need_cal = needs_spray(cal['w'], tau)
+    s_cal = cal['s'].to_numpy()
+    lam_lo = lower_threshold(s_cal[need_cal], alpha)
+    lam_hi = upper_threshold(s_cal[~need_cal], beta)
+    s = test['s'].to_numpy()
+    three = decide_conformal(s, lam_lo, lam_hi)
+    if np.isfinite(lam_hi) or not (~need_cal).any():
+        return {'one_sided': three, 'max_score': three}
+    return {'one_sided': decide_threshold(s, lam_lo), 'max_score': decide_conformal(s, lam_lo, s_cal[~need_cal].max())}
+
+
+def crossfit_fallback(cells, fold, tau, alpha, beta):
+    """fallback_decisions cross-fitted as crossfit_decisions: each fold decided with thresholds of the other folds."""
+    fold = np.asarray(fold)
+    out = {}
+    for k in np.unique(fold):
+        ev = fold == k
+        for name, d in fallback_decisions(cells[~ev], cells[ev], tau, alpha, beta).items():
+            out.setdefault(name, np.empty(len(cells), dtype=int))[ev] = d
+    return out
