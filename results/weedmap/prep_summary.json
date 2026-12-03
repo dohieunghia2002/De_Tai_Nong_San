@@ -1,0 +1,401 @@
+{
+ "prep_version": 2,
+ "source": {
+  "url": "https://www.research-collection.ethz.ch/server/api/core/bitstreams/3f3f5565-f89c-4dbf-b074-b695fc8121d5/content",
+  "bytes": 2294199316,
+  "md5": "080e6ef875c2ce8f0dcb179e64dd6889"
+ },
+ "bands": [
+  "B",
+  "G",
+  "R",
+  "RE",
+  "NIR"
+ ],
+ "labels": {
+  "crop_10000": true,
+  "pixels_10000": 3272067,
+  "green_share_of_10000": 1.0,
+  "labelled_pixels": 70501425,
+  "disagreeing_pixels": 0,
+  "disagreeing_share": 0.0,
+  "unknown_labels": []
+ },
+ "maps": {
+  "000": {
+   "role": "train",
+   "folder": "/content/weedmap/Tiles/RedEdge/000",
+   "grid": [
+    17,
+    13
+   ],
+   "effective_tiles": 117,
+   "effective_tiles_readme": 107,
+   "tiles_with_nonblack_image": 117,
+   "frames_without_bands": 0,
+   "mask": {
+    "valid_value": "black",
+    "black_share": {
+     "white": 1.0,
+     "black": 0.0
+    },
+    "tiles_with": {
+     "white": 167,
+     "black": 117
+    },
+    "pixels": {
+     "white_black": 23141774,
+     "white_content": 0,
+     "black_black": 0,
+     "black_content": 15047026
+    }
+   },
+   "png_modes": {
+    "band": [
+     "L uint8"
+    ],
+    "mask": [
+     "L"
+    ],
+    "imap": [
+     "I;16",
+     "L"
+    ],
+    "colour": [
+     "L",
+     "RGB"
+    ]
+   },
+   "x_shape": [
+    117,
+    5,
+    360,
+    480
+   ],
+   "x_dtype": "uint8",
+   "band_max": {
+    "B": 255,
+    "G": 255,
+    "R": 255,
+    "RE": 235,
+    "NIR": 255
+   },
+   "pixels": {
+    "background": 13339985,
+    "crop": 884498,
+    "weed": 822543,
+    "ignored": 5170574
+   },
+   "shares_of_labelled": {
+    "background": 0.8865529307917724,
+    "crop": 0.05878224706995256,
+    "weed": 0.05466482213827503
+   },
+   "index_vs_colour": {
+    "0->0": 13339985,
+    "2->2": 822543,
+    "10000->1": 884498
+   }
+  },
+  "001": {
+   "role": "train",
+   "folder": "/content/weedmap/Tiles/RedEdge/001_unzipped/001",
+   "grid": [
+    16,
+    11
+   ],
+   "effective_tiles": 97,
+   "effective_tiles_readme": 90,
+   "tiles_with_nonblack_image": 97,
+   "frames_without_bands": 0,
+   "mask": {
+    "valid_value": "black",
+    "black_share": {
+     "white": 1.0,
+     "black": 0.0
+    },
+    "tiles_with": {
+     "white": 134,
+     "black": 97
+    },
+    "pixels": {
+     "white_black": 18032292,
+     "white_content": 0,
+     "black_black": 0,
+     "black_content": 12380508
+    }
+   },
+   "png_modes": {
+    "band": [
+     "L uint8"
+    ],
+    "mask": [
+     "L"
+    ],
+    "imap": [
+     "I;16",
+     "L"
+    ],
+    "colour": [
+     "L",
+     "RGB"
+    ]
+   },
+   "x_shape": [
+    97,
+    5,
+    360,
+    480
+   ],
+   "x_dtype": "uint8",
+   "band_max": {
+    "B": 255,
+    "G": 255,
+    "R": 255,
+    "RE": 234,
+    "NIR": 255
+   },
+   "pixels": {
+    "background": 11005440,
+    "crop": 554380,
+    "weed": 820688,
+    "ignored": 4381092
+   },
+   "shares_of_labelled": {
+    "background": 0.8889328289275368,
+    "crop": 0.04477845335587199,
+    "weed": 0.06628871771659127
+   },
+   "index_vs_colour": {
+    "0->0": 11005440,
+    "2->2": 820688,
+    "10000->1": 554380
+   }
+  },
+  "002": {
+   "role": "train",
+   "folder": "/content/weedmap/Tiles/RedEdge/002_unzipped/002",
+   "grid": [
+    18,
+    14
+   ],
+   "effective_tiles": 159,
+   "effective_tiles_readme": 145,
+   "tiles_with_nonblack_image": 159,
+   "frames_without_bands": 0,
+   "mask": {
+    "valid_value": "black",
+    "black_share": {
+     "white": 1.0,
+     "black": 0.0
+    },
+    "tiles_with": {
+     "white": 158,
+     "black": 159
+    },
+    "pixels": {
+     "white_black": 21169204,
+     "white_content": 0,
+     "black_black": 0,
+     "black_content": 22376396
+    }
+   },
+   "png_modes": {
+    "band": [
+     "L uint8"
+    ],
+    "mask": [
+     "L"
+    ],
+    "imap": [
+     "I;16",
+     "L"
+    ],
+    "colour": [
+     "L",
+     "RGB"
+    ]
+   },
+   "x_shape": [
+    159,
+    5,
+    360,
+    480
+   ],
+   "x_dtype": "uint8",
+   "band_max": {
+    "B": 255,
+    "G": 255,
+    "R": 255,
+    "RE": 255,
+    "NIR": 255
+   },
+   "pixels": {
+    "background": 21319437,
+    "crop": 740322,
+    "weed": 316637,
+    "ignored": 5098804
+   },
+   "shares_of_labelled": {
+    "background": 0.9527645560080363,
+    "crop": 0.033084952554468555,
+    "weed": 0.014150491437495118
+   },
+   "index_vs_colour": {
+    "0->0": 21319437,
+    "2->2": 316637,
+    "10000->1": 740322
+   }
+  },
+  "003": {
+   "role": "test",
+   "folder": "/content/weedmap/Tiles/RedEdge/003_unzipped/003",
+   "grid": [
+    17,
+    12
+   ],
+   "effective_tiles": 102,
+   "effective_tiles_readme": 94,
+   "tiles_with_nonblack_image": 102,
+   "frames_without_bands": 0,
+   "mask": {
+    "valid_value": "black",
+    "black_share": {
+     "white": 1.0,
+     "black": 0.0
+    },
+    "tiles_with": {
+     "white": 159,
+     "black": 102
+    },
+    "pixels": {
+     "white_black": 22238761,
+     "white_content": 0,
+     "black_black": 0,
+     "black_content": 13012439
+    }
+   },
+   "png_modes": {
+    "band": [
+     "L uint8"
+    ],
+    "mask": [
+     "L"
+    ],
+    "imap": [
+     "I;16",
+     "L"
+    ],
+    "colour": [
+     "L",
+     "RGB"
+    ]
+   },
+   "x_shape": [
+    102,
+    5,
+    360,
+    480
+   ],
+   "x_dtype": "uint8",
+   "band_max": {
+    "B": 253,
+    "G": 255,
+    "R": 255,
+    "RE": 255,
+    "NIR": 255
+   },
+   "pixels": {
+    "background": 12000413,
+    "crop": 668227,
+    "weed": 343799,
+    "ignored": 4613161
+   },
+   "shares_of_labelled": {
+    "background": 0.9222262636543388,
+    "crop": 0.051352940059891924,
+    "weed": 0.02642079628576933
+   },
+   "index_vs_colour": {
+    "0->0": 12000413,
+    "2->2": 343799,
+    "10000->1": 668227
+   }
+  },
+  "004": {
+   "role": "train",
+   "folder": "/content/weedmap/Tiles/RedEdge/004_unzipped/004",
+   "grid": [
+    13,
+    9
+   ],
+   "effective_tiles": 82,
+   "effective_tiles_readme": 61,
+   "tiles_with_nonblack_image": 82,
+   "frames_without_bands": 0,
+   "mask": {
+    "valid_value": "black",
+    "black_share": {
+     "white": 1.0,
+     "black": 0.0
+    },
+    "tiles_with": {
+     "white": 76,
+     "black": 82
+    },
+    "pixels": {
+     "white_black": 9260477,
+     "white_content": 0,
+     "black_black": 0,
+     "black_content": 10957123
+    }
+   },
+   "png_modes": {
+    "band": [
+     "L uint8"
+    ],
+    "mask": [
+     "L"
+    ],
+    "imap": [
+     "I;16",
+     "L"
+    ],
+    "colour": [
+     "L",
+     "RGB"
+    ]
+   },
+   "x_shape": [
+    82,
+    5,
+    360,
+    480
+   ],
+   "x_dtype": "uint8",
+   "band_max": {
+    "B": 255,
+    "G": 243,
+    "R": 255,
+    "RE": 255,
+    "NIR": 255
+   },
+   "pixels": {
+    "background": 10300373,
+    "crop": 424640,
+    "weed": 232110,
+    "ignored": 3212477
+   },
+   "shares_of_labelled": {
+    "background": 0.9400618209725309,
+    "crop": 0.03875469865584241,
+    "weed": 0.021183480371626748
+   },
+   "index_vs_colour": {
+    "0->0": 10300373,
+    "2->2": 232110,
+    "10000->1": 424640
+   }
+  }
+ }
+}

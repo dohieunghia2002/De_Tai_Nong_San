@@ -7,6 +7,7 @@ to GitHub. Rerun after any change in src/weeds:  python scripts/make_weeds_noteb
   notebooks/colab_weeds_runs_rescore.ipynb  their decisions again with the current cell score (CPU, no model run)
   notebooks/colab_weeds_xai.ipynb      explanations of the spraying decisions and their faithfulness (src/weeds/explain.py)
   notebooks/colab_weeds_cfcheck.ipynb  model check of the counterfactual explanations (src/weeds/counterfactual_check.py)
+  notebooks/colab_weedmap_data.ipynb   WeedMap, the second dataset: download and prepare the RedEdge tiles (CPU)
 """
 import json
 import sys
@@ -948,3 +949,104 @@ md(f'''
 ''')
 
 write_notebook('colab_weeds_cfcheck.ipynb')
+
+# ---------------------------------------------------------------------------------------------------------------------
+# WeedMap, the second dataset (src/weeds/weedmap.py): download and prepare the RedEdge tiles on a CPU runtime. Only the
+# modules it needs are embedded, so the other notebooks do not change.
+WEEDMAP_MODULES = ['src/__init__.py', 'src/weeds/__init__.py', 'src/weeds/weedmap.py']
+weedmap_files = {m: (ROOT / m).read_text(encoding='utf-8') for m in WEEDMAP_MODULES}
+
+md('''
+# WeedMap (bộ dữ liệu thứ hai): tải và chuẩn bị dữ liệu (runtime CPU)
+
+Mục đích: chuẩn bị dữ liệu của bộ dữ liệu thứ hai, để chạy tầng quyết định theo đúng thiết lập đã khóa trên WeedsGalore (`docs/BAN_GIAO_SESSION.md`, mục 0, ý 9). Dữ liệu là 5 ảnh ghép RedEdge-M (000–004, Rheinbach, Đức, bay ngày 18/9/2017), 5 dải B, G, R, RE, NIR, nhãn nền / cây / cỏ. Giữ cách chia của tác giả: huấn luyện 000, 001, 002, 004; kiểm tra 003.
+
+**Cách chạy:** notebook này chỉ cần CPU. Chọn *Runtime → Change runtime type → CPU*, rồi *Runtime → Run all*. Ở mục 1, Colab hỏi quyền truy cập Google Drive: bấm đồng ý.
+
+- Mục 2 tải `Tiles.zip` (2,3 GB) từ kho ETH Research Collection về ổ đĩa của Colab (không lưu lên Drive), rồi kiểm kích thước và mã MD5. Thời gian tải tùy máy chủ ETH, thường vài phút. Nếu bị ngắt giữa chừng, chạy lại mục 2: phần đã tải được giữ lại và tải tiếp; nếu file tải về bị hỏng, nó tự bị xóa và lần chạy lại sẽ tải từ đầu.
+- Mục 3 chỉ giải nén phần RedEdge, kiểm dữ liệu (số ô ảnh hiệu dụng so với README, nhãn dạng chỉ số so với ảnh nhãn màu, kiểu dữ liệu từng dải), rồi ghi 5 file `weedmap_<ảnh ghép>.npz` và `prep_summary.json` lên Drive, thư mục `MyDrive/De_Tai_Nong_San/weedmap/data/`.
+- Nếu một bước bị lỗi, "Run all" sẽ dừng ở bước đó. Hãy gửi thông báo lỗi cho Claude.
+
+Mục cuối tạo `ket_qua_weedmap_data.zip` (chỉ có `prep_summary.json`, vài KB). Tải về và gửi cho Claude kiểm trước khi huấn luyện.
+''')
+
+md('## 1. Kết nối Drive và ghi mã nguồn')
+code(f'''
+import os, sys, json, subprocess, zipfile
+from pathlib import Path
+from google.colab import drive
+
+drive.mount('/content/drive')
+WM = Path('/content/drive/MyDrive/De_Tai_Nong_San/weedmap')
+DATA_WM = WM / 'data'
+DATA_WM.mkdir(parents=True, exist_ok=True)
+WORK = Path('/content/weedmap_src')
+FILES = {json.dumps(weedmap_files, ensure_ascii=False)}
+for rel, text in FILES.items():
+    path = WORK / rel
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding='utf-8')
+os.chdir(WORK)
+sys.path.insert(0, str(WORK))
+print('Đã ghi', len(FILES), 'file mã nguồn vào', WORK, '| dữ liệu gọn sẽ ở', DATA_WM)
+
+def run(*args):
+    """Run a module, stream its output, and stop 'Run all' if it fails."""
+    p = subprocess.Popen([sys.executable, '-u', '-m', *map(str, args)], stdout=subprocess.PIPE,
+                         stderr=subprocess.STDOUT, text=True, bufsize=1)
+    for line in p.stdout:
+        print(line, end='')
+    if p.wait() != 0:
+        raise RuntimeError(f'Lệnh lỗi (mã {{p.returncode}}). Dừng lại và gửi thông báo lỗi ở trên cho Claude.')
+''')
+
+md('## 2. Tải `Tiles.zip` và kiểm kích thước, mã MD5')
+code('''
+from src.weeds.weedmap import MAPS, fetch
+
+ZIP = Path('/content/Tiles.zip')
+# curl resumes a partial file, retries a busy server, never saves an error page (--fail); a file that fails the size
+# or MD5 check is deleted, so that running this cell again starts the download again
+fetch(ZIP)
+print('Đã tải và kiểm MD5:', ZIP, f'({ZIP.stat().st_size / 1e9:.2f} GB)')
+''')
+
+md('## 3. Giải nén phần RedEdge, kiểm dữ liệu và ghi dữ liệu gọn lên Drive (vài phút)')
+code('''
+from src.weeds.weedmap import PREP_VERSION
+
+SUMMARY = DATA_WM / 'prep_summary.json'
+done = SUMMARY.exists() and json.loads(SUMMARY.read_text()).get('prep_version') == PREP_VERSION
+if done and all((DATA_WM / f'weedmap_{m}.npz').exists() for m in MAPS):
+    print('Dữ liệu gọn (phiên bản', PREP_VERSION, ') đã có trên Drive, bỏ qua.')
+else:
+    if SUMMARY.exists():
+        print('Dữ liệu trên Drive thuộc phiên bản cũ: chuẩn bị lại và ghi đè.')
+    run('src.weeds.weedmap', '--zip', ZIP, '--work', '/content/weedmap', '--out', DATA_WM)
+''')
+
+md('## 4. Xem kết quả kiểm và đóng gói `prep_summary.json`')
+code('''
+s = json.loads((DATA_WM / 'prep_summary.json').read_text())
+print('Phiên bản', s['prep_version'], '| nhãn:', json.dumps(s['labels'], ensure_ascii=False))
+for m, v in s['maps'].items():
+    print(m, v['role'], '| phía hợp lệ của mặt nạ:', v['mask']['valid_value'], v['mask']['black_share'],
+          '| ô ảnh hiệu dụng', v['effective_tiles'], '(README', v['effective_tiles_readme'], ')',
+          '| tỉ lệ cây', round(v['shares_of_labelled']['crop'], 4), '| tỉ lệ cỏ', round(v['shares_of_labelled']['weed'], 4))
+ZIP_OUT = WM / 'ket_qua_weedmap_data.zip'
+with zipfile.ZipFile(ZIP_OUT, 'w', zipfile.ZIP_DEFLATED) as z:
+    z.write(DATA_WM / 'prep_summary.json', 'results/weedmap/prep_summary.json')
+print('Đã tạo', ZIP_OUT)
+''')
+
+md('## 5. Ghi hết dữ liệu lên Drive (chờ dòng "Đã ghi hết" rồi mới đóng phiên)')
+code('''
+drive.flush_and_unmount()
+print('Đã ghi hết dữ liệu lên Drive. Có thể đóng phiên Colab.')
+''')
+
+md('''
+**Bước tiếp theo:** tải `ket_qua_weedmap_data.zip` (trong `MyDrive/De_Tai_Nong_San/weedmap/`) về thư mục gốc của repo rồi nhờ Claude kiểm. Chỉ khi các phép kiểm ổn mới chuyển sang notebook huấn luyện.
+''')
+
+write_notebook('colab_weedmap_data.ipynb', gpu=False)
