@@ -8,6 +8,7 @@ to GitHub. Rerun after any change in src/weeds:  python scripts/make_weeds_noteb
   notebooks/colab_weeds_xai.ipynb      explanations of the spraying decisions and their faithfulness (src/weeds/explain.py)
   notebooks/colab_weeds_cfcheck.ipynb  model check of the counterfactual explanations (src/weeds/counterfactual_check.py)
   notebooks/colab_weedmap_data.ipynb   WeedMap, the second dataset: download and prepare the RedEdge tiles (CPU)
+  notebooks/colab_weedmap_train.ipynb  WeedMap: data checks, training on 000-002 and 004, test probabilities of 003
 """
 import json
 import sys
@@ -46,9 +47,10 @@ def code(text):
                   'source': text.strip('\n').splitlines(keepends=True)})
 
 
-def write_notebook(name, gpu=True):
+def write_notebook(name, gpu=True, modules=None):
     """Write the cells collected so far as notebooks/<name> and start a new notebook. gpu: Colab opens it on a T4
-    runtime; a CPU-only notebook must not ask for one (it would spend the free GPU quota)."""
+    runtime; a CPU-only notebook must not ask for one (it would spend the free GPU quota). modules: the sources the
+    notebook embeds, for the printed line only (default: MODULES)."""
     nb = {'cells': list(cells), 'metadata': {**({'accelerator': 'GPU'} if gpu else {}),
                                              'colab': {'provenance': [], **({'gpuType': 'T4'} if gpu else {})},
                                              'kernelspec': {'display_name': 'Python 3', 'name': 'python3'},
@@ -58,7 +60,7 @@ def write_notebook(name, gpu=True):
         c['id'] = f'cell-{i:02d}'
     out = ROOT / 'notebooks' / name
     out.write_bytes((json.dumps(nb, ensure_ascii=False, indent=1) + '\n').encode('utf-8'))  # LF on every OS
-    print('wrote', out, '| embedded modules:', ', '.join(MODULES))
+    print('wrote', out, '| embedded modules:', ', '.join(modules or MODULES))
     cells.clear()
 
 
@@ -1049,4 +1051,182 @@ md('''
 **Bước tiếp theo:** tải `ket_qua_weedmap_data.zip` (trong `MyDrive/De_Tai_Nong_San/weedmap/`) về thư mục gốc của repo rồi nhờ Claude kiểm. Chỉ khi các phép kiểm ổn mới chuyển sang notebook huấn luyện.
 ''')
 
-write_notebook('colab_weedmap_data.ipynb', gpu=False)
+write_notebook('colab_weedmap_data.ipynb', gpu=False, modules=WEEDMAP_MODULES)
+
+# ---------------------------------------------------------------------------------------------------------------------
+# WeedMap, step (b): checks before training, training on 000, 001, 002, 004 and the test probabilities of 003
+# (src/weeds/weedmap_train.py). It embeds only the modules it needs, so the other notebooks do not change.
+WEEDMAP_TRAIN_MODULES = ['src/__init__.py'] + [f'src/weeds/{m}.py' for m in ('__init__', 'data', 'model', 'train',
+                                                                              'weedmap', 'weedmap_train')]
+weedmap_train_files = {m: (ROOT / m).read_text(encoding='utf-8') for m in WEEDMAP_TRAIN_MODULES}
+
+md('''
+# WeedMap (bộ dữ liệu thứ hai): huấn luyện DeepLabv3+ và lưu bản đồ xác suất của ảnh ghép kiểm tra
+
+Bước (b) của phương án B1 (`docs/BAN_GIAO_SESSION.md`, mục 0, ý 9). Thiết lập đã khóa trước khi có bất kỳ kết quả nào trên WeedMap và không chỉnh theo kết quả:
+- **Dữ liệu:** 5 ảnh ghép RedEdge-M mà `colab_weedmap_data.ipynb` đã ghi lên Drive (`MyDrive/De_Tai_Nong_San/weedmap/data/`). Cách chia của tác giả: huấn luyện trên 000, 001, 002, 004 (455 ô ảnh), kiểm tra trên 003 (102 ô ảnh).
+- **Mô hình và cách huấn luyện như các lần tự huấn luyện trên WeedsGalore:** DeepLabv3+ ResNet-50 nhận 5 dải (B, G, R, RE, NIR), batch 8, Adam lr 0,001 không đổi, seed 0, fp16, nhiễu Gauss độ lệch chuẩn 1/25 trên ảnh đã đưa về [0, 1].
+- **Khác WeedsGalore vì dữ liệu khác:** dải phổ 8 bit nên chia 255; ô ảnh 360 × 480 không vuông nên chỉ lật và xoay 180° (không xoay 90°); điểm ảnh ngoài vùng có dữ liệu không tính vào hàm mất mát và độ đo.
+- **Không có tập val, không chọn epoch:** huấn luyện đúng 100 epoch, đánh giá mô hình ở epoch cuối. Mô hình chỉ chạy trên ảnh ghép kiểm tra 003 một lần, sau khi huấn luyện xong (phần chạy thử dùng ô ảnh huấn luyện).
+
+Các bước:
+1. **Kiểm dữ liệu trước khi huấn luyện** (mục 2, vài phút, không cần GPU): kiểu và kích thước mảng, số ô ảnh và số điểm ảnh từng lớp so với `prep_summary.json` (sai thì dừng). Thêm hai phép kiểm chỉ ghi lại, không dừng notebook và không đổi thiết lập: số ô ảnh có nhãn cây hoặc cỏ của từng ảnh ghép, so với số ô ảnh hiệu dụng trong README (107/90/145/94/61); mép các ô ảnh nằm cạnh nhau trong lưới có liền nhau không (xác nhận cách đánh số ô ảnh mà bước (c) dùng để chia bàn cờ).
+2. **Chạy thử 2 vòng lặp, rồi huấn luyện 100 epoch** (mục 4–5). Ước tính khoảng 1 giờ GPU T4 (suy từ thời gian một epoch trên WeedsGalore, chưa đo trên WeedMap); dòng in ra sau epoch đầu cho thời gian thật.
+3. **Đánh giá mô hình epoch cuối trên 003** (mục 6): mIoU chỉ tính trên điểm ảnh hợp lệ; lưu bản đồ xác suất và nhãn của 003 cho tầng quyết định chạy trên máy (bước c).
+
+**Cách chạy:** *Runtime → Change runtime type → T4 GPU*, rồi *Runtime → Run all*. Ở mục 1, Colab hỏi quyền truy cập Google Drive: bấm đồng ý. Muốn xem kết quả kiểm dữ liệu mà chưa tốn GPU thì chạy trên runtime CPU trước (Run all sẽ dừng ở mục 3 vì chưa có GPU), rồi đổi sang T4 và Run all.
+
+- Huấn luyện tự dừng an toàn khi máy Colab đã chạy khoảng 3,5 giờ và lưu checkpoint lên Drive (10 epoch một lần và khi dừng). Nếu chưa xong, ở phiên sau Run all lại: huấn luyện chạy tiếp từ checkpoint, phần chạy thử tự bỏ qua.
+- Drive cần trống ít nhất khoảng 1,1 GB: checkpoint `last.pt` khoảng 0,5 GB (giữ lại sau khi xong, vì đó là mô hình được đánh giá), lúc lưu có thêm một bản tạm cùng cỡ, bản đồ xác suất vài chục MB. Checkpoint được lưu đè khoảng 10 lần; bản bị thay có thể nằm trong Thùng rác của Drive 30 ngày và vẫn tính vào dung lượng (tới khoảng 5 GB). Nếu Drive gần đầy, dọn Thùng rác trước khi chạy.
+- Giữ tab Colab mở trong lúc chạy. Nếu một bước bị lỗi, "Run all" sẽ dừng ở bước đó: gửi thông báo lỗi cho Claude.
+
+Kết quả nằm trong `MyDrive/De_Tai_Nong_San/weedmap/run_dlv3p_msi_e100_seed0/`. Mục 7 tạo `ket_qua_weedmap_train.zip` để tải về.
+''')
+
+md('## 1. Kết nối Drive và ghi mã nguồn (chạy ở **mọi** phiên, cả CPU lẫn GPU)')
+code(f'''
+import os, sys, json, shutil, subprocess, time, zipfile
+from pathlib import Path
+from google.colab import drive
+
+drive.mount('/content/drive')
+WM = Path('/content/drive/MyDrive/De_Tai_Nong_San/weedmap')
+DATA_WM = WM / 'data'  # weedmap_<map>.npz and prep_summary.json, written by colab_weedmap_data.ipynb
+RUN = WM / 'run_dlv3p_msi_e100_seed0'  # this training run: checkpoint, history, test results
+RESULTS = Path('results/weedmap/dlv3p_msi_e100_seed0')  # folder inside the downloaded zip
+assert (DATA_WM / 'prep_summary.json').exists(), f'Chưa có dữ liệu gọn trong {{DATA_WM}}: chạy colab_weedmap_data.ipynb trước.'
+RUN.mkdir(parents=True, exist_ok=True)
+WORK = Path('/content/weedmap_train_src')
+FILES = {json.dumps(weedmap_train_files, ensure_ascii=False)}
+for rel, text in FILES.items():
+    path = WORK / rel
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding='utf-8')
+os.chdir(WORK)
+sys.path.insert(0, str(WORK))
+print('Đã ghi', len(FILES), 'file mã nguồn vào', WORK, '| kết quả ở', RUN)
+
+def run(*args):
+    """Run a module, stream its output, and stop 'Run all' if it fails."""
+    p = subprocess.Popen([sys.executable, '-u', '-m', *map(str, args)], stdout=subprocess.PIPE,
+                         stderr=subprocess.STDOUT, text=True, bufsize=1)
+    for line in p.stdout:
+        print(line, end='')
+    if p.wait() != 0:
+        raise RuntimeError(f'Lệnh lỗi (mã {{p.returncode}}). Dừng lại và gửi thông báo lỗi ở trên cho Claude.')
+''')
+
+md('''
+## 2. Chép dữ liệu về máy Colab và kiểm dữ liệu trước khi huấn luyện (CPU hoặc GPU, vài phút)
+
+Nếu mảng dữ liệu sai kiểu, sai kích thước hoặc không khớp `prep_summary.json`, mục này báo lỗi và dừng. Nếu không, mỗi ảnh ghép in:
+- một dòng: số ô ảnh, số ô ảnh có nhãn cây hoặc cỏ (so với số ô ảnh hiệu dụng trong README), số ô ảnh có cỏ;
+- hai dòng về mép ô ảnh (ngang, dọc): độ lệch trung bình, theo giá trị điểm ảnh 0–255, giữa hai hàng điểm ảnh gặp nhau ở mép hai ô kề nhau (`seam`), giữa hai hàng điểm ảnh sát nhau bên trong một ô (`inside a tile`), và giữa mép một ô với mép ô cách nó một ô (`two tiles apart`). Dòng ghi `joined` khi `seam` gần `inside a tile` hơn gần `two tiles apart` (điều mong đợi nếu cách đánh số ô ảnh đúng), `NOT joined` khi ngược lại, `not measured` khi không có cặp ô kề nhau nào có điểm ảnh hợp lệ ở mép.
+
+Ba dòng cuối: số ô ảnh có nhãn cây hoặc cỏ có trùng số trong README ở cả 5 ảnh ghép không (`True`/`False`); cả 10 dòng mép có ghi `joined` không; nơi ghi `data_checks.json`. Kết quả nào cũng không dừng notebook và không đổi thiết lập; `data_checks.json` nằm trong gói kết quả để Claude đọc.
+''')
+code('''
+from src.weeds.weedmap import MAPS
+
+DATA = Path('/content/data_wm')  # local copy of the compact data: faster to read than Drive
+DATA.mkdir(exist_ok=True)
+for name in [f'weedmap_{m}.npz' for m in MAPS] + ['prep_summary.json']:
+    src, dst = DATA_WM / name, DATA / name
+    assert src.exists(), f'Chưa có {src}: chạy colab_weedmap_data.ipynb trước.'
+    if not dst.exists() or dst.stat().st_size != src.stat().st_size:  # a copy cut short is made again
+        shutil.copy(src, dst)
+print('Dữ liệu trên máy Colab:', sorted(p.name for p in DATA.iterdir()))
+run('src.weeds.weedmap_train', '--stage', 'check', '--data', DATA, '--out', RUN)
+''')
+
+md('## 3. Kiểm tra GPU (từ mục này cần runtime T4)')
+code('''
+import torch
+!nvidia-smi -L
+print('PyTorch', torch.__version__, '| CUDA:', torch.cuda.is_available())
+assert torch.cuda.is_available(), 'Chưa có GPU: đổi runtime sang T4 rồi Run all lại.'
+# the session clock counts from the start of this Colab VM, so running the notebook again on it does not reset it
+T0 = time.time() - float(Path('/proc/uptime').read_text().split()[0])
+SESSION_HOURS = 3.5  # training stops in time to evaluate, package and sync to Drive before the Colab limit
+print(f'Máy Colab này đã chạy {(time.time() - T0) / 3600:.2f} giờ; huấn luyện dừng khi đủ {SESSION_HOURS} giờ.')
+''')
+
+md('''
+## 4. Chạy thử (chỉ ở phiên đầu, vài phút)
+
+Huấn luyện 1 epoch chỉ 2 vòng lặp với **cùng batch 8**, rồi chạy phần đánh giá trên 2 ô ảnh **huấn luyện** (không phải 003), để bắt lỗi và xem bộ nhớ GPU (dòng `peak GPU`; T4 có khoảng 15 GB). Chưa đo trên WeedMap; ô ảnh 360 × 480 chỉ có khoảng một nửa số điểm ảnh của ô 600 × 600 của WeedsGalore, vốn đã huấn luyện được với cùng batch 8 trên T4. Kết quả chạy thử để ở `/content/wm_smoke`, không dùng để báo cáo. Nếu báo lỗi hết bộ nhớ (out of memory), dừng lại và báo cho Claude.
+''')
+code('''
+if (RUN / 'history.json').exists():
+    print('Đã huấn luyện từ phiên trước: bỏ qua chạy thử.')
+else:
+    shutil.rmtree('/content/wm_smoke', ignore_errors=True)
+    run('src.weeds.weedmap_train', '--stage', 'train', '--smoke', '--data', DATA, '--out', '/content/wm_smoke')
+    run('src.weeds.weedmap_train', '--stage', 'test', '--smoke', '--data', DATA, '--out', '/content/wm_smoke')
+''')
+
+md('''
+## 5. Huấn luyện 100 epoch (chạy tiếp được nếu bị ngắt)
+
+Mỗi epoch in một dòng: loss, mIoU tính dồn trên các lô huấn luyện đã tăng cường dữ liệu (`running train mIoU`: chỉ để xem mô hình có học không, không dùng để chọn gì), thời gian và bộ nhớ GPU. Sau epoch đầu có một dòng ước tính thời gian cho các epoch còn lại. Nếu thấy dòng `time budget ... reached`, ở phiên sau Run all lại.
+''')
+code('''
+left = SESSION_HOURS - (time.time() - T0) / 3600
+if (RUN / 'train_done.json').exists():
+    print('Đã huấn luyện xong từ trước:', (RUN / 'train_done.json').read_text())
+elif left < 0.3:
+    print(f'Phiên này gần hết giờ (còn {left:.2f} giờ): mở phiên mới rồi Run all lại.')
+else:
+    # 0.15 h kept for the evaluation, the packaging and syncing the checkpoint to Drive
+    run('src.weeds.weedmap_train', '--stage', 'train', '--data', DATA, '--out', RUN, '--budget-hours',
+        f'{left - 0.15:.2f}')
+''')
+
+md('''
+## 6. Đánh giá mô hình epoch cuối trên ảnh ghép 003 (chỉ chạy khi huấn luyện đã xong)
+
+In mIoU và IoU từng lớp (nền, cây, cỏ) trên các điểm ảnh hợp lệ của 003, rồi lưu bản đồ xác suất `probs_test.npz` và nhãn của 003. Không có số của bài gốc để so: Sa và cộng sự (2018) dùng mạng SegNet và báo diện tích dưới đường precision–recall (AUC) của từng lớp chứ không báo mIoU (mục 4.2 của bài), và Bảng 5 của bài không có mô hình nào dùng đúng 5 dải gốc B, G, R, RE, NIR. Nếu cần, AUC này tính được trên máy từ bản đồ xác suất.
+''')
+code('''
+if not (RUN / 'train_done.json').exists():
+    print('Huấn luyện chưa xong: ở phiên sau Run all lại, huấn luyện chạy tiếp từ checkpoint.')
+else:
+    if not (RUN / 'segmentation_metrics.json').exists():
+        run('src.weeds.weedmap_train', '--stage', 'test', '--data', DATA, '--out', RUN)
+    seg = json.loads((RUN / 'segmentation_metrics.json').read_text())
+    t = seg['test']
+    print(f"Ảnh ghép {', '.join(seg['test_maps'])}, {seg['test_tiles']} ô ảnh, mô hình epoch {seg['model']['epoch']}: "
+          f"mIoU {t['miou']:.2f} | nền {t['background']:.2f}, cây {t['crop']:.2f}, cỏ {t['weed']:.2f}")
+''')
+
+md('''
+## 7. Đóng gói kết quả (không kèm checkpoint)
+
+`ket_qua_weedmap_train.zip` gồm các file json (kiểm dữ liệu, lịch sử huấn luyện, thiết lập, độ đo), bản đồ xác suất `probs_test.npz` của 003 và nhãn của 003 (đặt ở `data/weedmap/weedmap_003_labels.npz` trong gói, vì là dữ liệu: thư mục `data/` không lên GitHub). Chạy được cả khi huấn luyện chưa xong; khi đó gói chỉ có các file json.
+''')
+code('''
+from src.weeds.weedmap_train import TEST_LABELS
+
+ZIP_OUT = WM / 'ket_qua_weedmap_train.zip'
+with zipfile.ZipFile(ZIP_OUT, 'w', zipfile.ZIP_DEFLATED) as z:
+    for f in sorted(RUN.iterdir()):
+        if f.suffix == '.json' or f.name == 'probs_test.npz':
+            z.write(f, RESULTS / f.name)
+    if (RUN / TEST_LABELS).exists():
+        z.write(RUN / TEST_LABELS, Path('data/weedmap') / TEST_LABELS)  # dataset labels: data/ stays out of git
+    names = z.namelist()
+print('Đã tạo', ZIP_OUT, f'({ZIP_OUT.stat().st_size / 1e6:.1f} MB), gồm:')
+print('\\n'.join(names))
+''')
+
+md('## 8. Ghi hết dữ liệu lên Drive (chờ dòng "Đã ghi hết" rồi mới đóng phiên)')
+code('''
+drive.flush_and_unmount()  # the 0.5 GB checkpoint may still be syncing; the next session resumes from it
+print('Đã ghi hết dữ liệu lên Drive. Có thể đóng phiên Colab.')
+''')
+
+md('''
+**Bước tiếp theo:** tải `ket_qua_weedmap_train.zip` (trong `MyDrive/De_Tai_Nong_San/weedmap/`) về thư mục gốc của repo rồi nhờ Claude giải nén (vào `results/weedmap/dlv3p_msi_e100_seed0/` và `data/weedmap/`), kiểm kết quả, rồi chạy tầng quyết định cho WeedMap trên máy (bước c).
+''')
+
+write_notebook('colab_weedmap_train.ipynb', modules=WEEDMAP_TRAIN_MODULES)

@@ -1,0 +1,172 @@
+{
+ "prep_version": 2,
+ "maps": {
+  "000": {
+   "role": "train",
+   "tiles": 117,
+   "tiles_with_crop_or_weed": 105,
+   "tiles_with_weed": 102,
+   "effective_tiles_readme": 107,
+   "pixels": {
+    "background": 13339985,
+    "crop": 884498,
+    "weed": 822543,
+    "ignored": 5170574
+   },
+   "edges": {
+    "horizontal": {
+     "pairs": 99,
+     "seam_pixels": 31262,
+     "two_apart_pixels": 25475,
+     "seam": 5.494779604631821,
+     "inner": 5.433420766425693,
+     "two_apart": 16.977578017664378,
+     "joined": true
+    },
+    "vertical": {
+     "pairs": 104,
+     "seam_pixels": 41399,
+     "two_apart_pixels": 35393,
+     "seam": 5.5095678639580665,
+     "inner": 5.559090799294669,
+     "two_apart": 16.44233040431724,
+     "joined": true
+    }
+   }
+  },
+  "001": {
+   "role": "train",
+   "tiles": 97,
+   "tiles_with_crop_or_weed": 92,
+   "tiles_with_weed": 91,
+   "effective_tiles_readme": 90,
+   "pixels": {
+    "background": 11005440,
+    "crop": 554380,
+    "weed": 820688,
+    "ignored": 4381092
+   },
+   "edges": {
+    "horizontal": {
+     "pairs": 81,
+     "seam_pixels": 25443,
+     "two_apart_pixels": 19893,
+     "seam": 5.582808631057659,
+     "inner": 5.546413551861023,
+     "two_apart": 16.085859347509174,
+     "joined": true
+    },
+    "vertical": {
+     "pairs": 86,
+     "seam_pixels": 34118,
+     "two_apart_pixels": 29203,
+     "seam": 5.535723078726772,
+     "inner": 5.5215077085409465,
+     "two_apart": 15.974119097353011,
+     "joined": true
+    }
+   }
+  },
+  "002": {
+   "role": "train",
+   "tiles": 159,
+   "tiles_with_crop_or_weed": 113,
+   "tiles_with_weed": 109,
+   "effective_tiles_readme": 145,
+   "pixels": {
+    "background": 21319437,
+    "crop": 740322,
+    "weed": 316637,
+    "ignored": 5098804
+   },
+   "edges": {
+    "horizontal": {
+     "pairs": 141,
+     "seam_pixels": 46511,
+     "two_apart_pixels": 40136,
+     "seam": 5.193481111995012,
+     "inner": 5.238945625765948,
+     "two_apart": 14.623320709587404,
+     "joined": true
+    },
+    "vertical": {
+     "pairs": 145,
+     "seam_pixels": 61665,
+     "two_apart_pixels": 55345,
+     "seam": 5.196844239033488,
+     "inner": 5.266202870347847,
+     "two_apart": 14.601832143825098,
+     "joined": true
+    }
+   }
+  },
+  "003": {
+   "role": "test",
+   "tiles": 102,
+   "tiles_with_crop_or_weed": 89,
+   "tiles_with_weed": 86,
+   "effective_tiles_readme": 94,
+   "pixels": {
+    "background": 12000413,
+    "crop": 668227,
+    "weed": 343799,
+    "ignored": 4613161
+   },
+   "edges": {
+    "horizontal": {
+     "pairs": 85,
+     "seam_pixels": 26729,
+     "two_apart_pixels": 20890,
+     "seam": 4.943424744659358,
+     "inner": 5.006030902764787,
+     "two_apart": 15.238516036381043,
+     "joined": true
+    },
+    "vertical": {
+     "pairs": 89,
+     "seam_pixels": 35869,
+     "two_apart_pixels": 30462,
+     "seam": 4.968507624968636,
+     "inner": 4.970336502272157,
+     "two_apart": 15.416663383888123,
+     "joined": true
+    }
+   }
+  },
+  "004": {
+   "role": "train",
+   "tiles": 82,
+   "tiles_with_crop_or_weed": 55,
+   "tiles_with_weed": 54,
+   "effective_tiles_readme": 61,
+   "pixels": {
+    "background": 10300373,
+    "crop": 424640,
+    "weed": 232110,
+    "ignored": 3212477
+   },
+   "edges": {
+    "horizontal": {
+     "pairs": 69,
+     "seam_pixels": 22011,
+     "two_apart_pixels": 17553,
+     "seam": 4.246013356957885,
+     "inner": 4.28340375266912,
+     "two_apart": 17.69909417193642,
+     "joined": true
+    },
+    "vertical": {
+     "pairs": 73,
+     "seam_pixels": 30409,
+     "two_apart_pixels": 26113,
+     "seam": 4.25396428688875,
+     "inner": 4.244381597553356,
+     "two_apart": 16.76477616512848,
+     "joined": true
+    }
+   }
+  }
+ },
+ "readme_counts_tiles_with_crop_or_weed": false,
+ "grid_numbering_confirmed": true
+}
