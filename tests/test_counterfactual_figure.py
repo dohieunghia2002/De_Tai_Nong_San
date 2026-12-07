@@ -160,7 +160,8 @@ def test_paper_layout_wraps_the_text_and_keeps_the_demo_style(monkeypatch):
 
 def test_lncs_row_has_no_title_band_and_wraps_narrower():
     assert F.paper_row_height(3, lncs=True) == pytest.approx(
-        F.paper_row_height(3) - F.PAPER_ROW['title'] + F.LNCS_ROW['axes'] - F.PAPER_ROW['axes'])
+        F.paper_row_height(3) - F.PAPER_ROW['title'] + F.LNCS_ROW['axes'] - F.PAPER_ROW['axes']
+        + 3 * (F.LNCS_ROW['line'] - F.PAPER_ROW['line']))
     c = cell_row(SPRAY, 0.016, 1, 2)
     steps = steps_for([0.016, 0.011, 0.008], [SPRAY, DEFER, NO_SPRAY], [0.016, 0.010, 0.007])
     narrow = F.wrapped_lines('fragile', c, steps, 0.0, F.LNCS_WRAP)

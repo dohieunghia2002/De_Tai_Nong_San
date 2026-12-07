@@ -11,7 +11,8 @@ analyze.TAUS. The rules, next to the policies of src.weeds.decision:
                               when the set is {need}. Both decide every cell (no DEFER).
   sgr_<kappa>_d<delta>        Geifman and El-Yaniv 2017 (NeurIPS), Algorithm 1, selection with guaranteed risk: the
                               fixed threshold is the classifier, and a cell is decided only when its confidence kappa
-                              reaches theta, chosen on the calibration cells by binary search so that the selective
+                              reaches theta, chosen on the calibration cells by their binary search (the midpoint
+                              rounded up, as in their line 5; floor until 06/12/2026) so that the selective
                               risk (the error rate among decided cells, both kinds of error) is below r* = 0.1 with
                               probability at least 1 - delta (binomial tail bound of their Lemma 3.1, delta divided by
                               the ceil(log2 m) steps); the other cells are DEFER. kappa 'sr': the softmax response,
@@ -104,9 +105,9 @@ def sgr_threshold(kappa, error, r_star=R_STAR, delta=0.001):
     zmin, zmax = 1, m
     best = (math.inf, 1.0)
     for _ in range(k):
-        z = (zmin + zmax) // 2
+        z = (zmin + zmax + 1) // 2  # their line 5: the midpoint rounded up, so z = 1 (every cell decided) never comes
         theta = float(order[z - 1])
-        accepted = kappa >= theta
+        accepted = kappa >= theta - TIE  # equal confidences (e.g. |s - tau| on both sides of tau) up to rounding
         b = binomial_upper(int(error[accepted].sum()), int(accepted.sum()), delta / k)
         if b < r_star:
             zmax = z
@@ -189,7 +190,7 @@ def decide_all(c, tau):
                 ev, cal = fold == k, fold != k
                 theta, _ = sgr_threshold(kappa[cal], base_error[cal], R_STAR, delta)
                 thetas.append(theta)
-                keep = ev & (kappa >= theta)
+                keep = ev & (kappa >= theta - TIE)
                 d[keep] = policies['plug_in'][keep]
             out[name], info[name] = d, tuple(thetas)
     d = np.full(len(c), NO_SPRAY)

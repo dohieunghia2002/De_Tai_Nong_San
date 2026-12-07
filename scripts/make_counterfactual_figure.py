@@ -48,9 +48,11 @@ PAPER_STYLE = {'patch_lw': 0.9, 'patch_halo': 1.8, 'patch_fs': 6, 'patch_num_hal
 PAPER_WIDTH_IN = 6.5  # the text width of the paper (A4, 2.2 cm margins): the figure is printed at 100 %
 PAPER_WRAP = 118      # characters per line of the 7.5 pt explanation text across that width
 # --lncs: the LNCS template's text width (12.2 cm); one example only (the DEFER cell), drawn as one row of four panels
-# (the 1.5 m tile is left out) with no title, the caption of the paper giving it
+# (the 1.5 m tile is left out) with no title, the caption of the paper giving it; since 05/12/2026 lower (to fit the
+# 15-page paper): the explanation text at 7 pt like the panel titles, 100 characters per line
 LNCS_WIDTH_IN = 12.2 / 2.54
-LNCS_WRAP = 96
+LNCS_WRAP = 100
+LNCS_LINE_PT = 7
 
 
 def set_paper_style():
@@ -337,7 +339,8 @@ def wrapped_lines(key, c, steps, add_to_spray_cm2, width=PAPER_WRAP):
 
 # --paper row layout, in inches: title band, panel titles, axes, room under the axes, one text line
 PAPER_ROW = {'title': 0.2, 'panel_titles': 0.28, 'axes': 0.9, 'under': 0.34, 'line': 0.13, 'pad': 0.08}
-LNCS_ROW = {**PAPER_ROW, 'title': 0.0, 'axes': 1.0}  # --lncs: no title, slightly taller panels (four, not five)
+# --lncs: no title; the images are as wide as their columns allow, so 0.85 in of axes keeps their size
+LNCS_ROW = {**PAPER_ROW, 'title': 0.0, 'axes': 0.85, 'line': 0.12}
 
 
 def paper_row_height(n_lines, lncs=False):
@@ -354,7 +357,7 @@ def draw_row(sub, i, key, c, steps, rgb, p_cell, add_to_spray_cm2, paper=False, 
     name, colour = DECISION[int(c['decision_rescored'])]
     gap = int(c['k_not_spray_model'] - c['k_not_spray_estimate'])
     # text sizes in pt: the detailed figure is drawn 20 in wide and shown at about a third of that; --paper at 100 %
-    fs = ({'title': 8, 'panel': 7, 'cell': 7, 'tick': 7, 'bar': 7, 'line': 7.5} if paper else
+    fs = ({'title': 8, 'panel': 7, 'cell': 7, 'tick': 7, 'bar': 7, 'line': LNCS_LINE_PT if lncs else 7.5} if paper else
           {'title': 15, 'panel': 10.5, 'cell': 10, 'tick': 8.5, 'bar': 8.5, 'line': 10.5})
     title = TITLES[key].format(i=i, date=T(date_vi(c['tile'])[:5], date_en(c['tile'], year=False)), gap=gap)
     if lncs:  # no tile panel; the empty column keeps the colour bar's labels off the curve's axis
@@ -625,6 +628,8 @@ def main():
     from matplotlib import font_manager
     if any('arial' in f.name.lower() for f in font_manager.fontManager.ttflist):
         plt.rcParams['font.family'] = 'Arial'  # as the other figures; it has the Vietnamese letters
+    if args.lncs:  # TrueType with a Unicode map, so the text of the PDF figure can be read and searched (not Type 3)
+        plt.rcParams['pdf.fonttype'] = 42
 
     cells, steps = load_inputs(ROOT_DIR)
     examples = pick_examples(cells)

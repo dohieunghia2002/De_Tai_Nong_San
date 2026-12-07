@@ -28,10 +28,12 @@ def test_binomial_upper_by_hand():
     assert binomial_upper(2, 50, 0.001) > binomial_upper(2, 50, 0.1)  # a smaller delta gives a looser bound
 
 
-def test_sgr_keeps_full_coverage_without_errors_and_rejects_low_confidence_errors():
+def test_sgr_keeps_nearly_full_coverage_without_errors_and_rejects_low_confidence_errors():
     kappa = np.arange(100, dtype=float)
     theta, b = sgr_threshold(kappa, np.zeros(100, bool), 0.1, 0.1)
-    assert theta == 0.0 and b < 0.1  # every cell decided
+    # their midpoint is rounded up (z = 51, 26, 14, 8, 5, 3, 2), so the last step decides all but the least
+    # confident cell (with the floor midpoint it would reach z = 1, theta = 0)
+    assert theta == 1.0 and b < 0.1
     error = kappa < 20  # the 20 least confident cells are wrong
     theta, b = sgr_threshold(kappa, error, 0.1, 0.1)
     accepted = kappa >= theta
@@ -39,6 +41,15 @@ def test_sgr_keeps_full_coverage_without_errors_and_rejects_low_confidence_error
     assert 0 < theta <= 24 and accepted.sum() >= 76  # at most a few of the errors remain among the decided cells
     # errors everywhere: nothing can be certified, every cell is deferred
     assert sgr_threshold(kappa, np.ones(100, bool), 0.1, 0.1) == (math.inf, 1.0)
+
+
+def test_sgr_treats_equal_distances_to_tau_as_ties():
+    # 26 and 24 weed pixels of 2,500 are equally far from tau = 1 %, but in floating point the first is the smaller;
+    # placed first, it is never the threshold (z >= 2), so only the tie rule lets the step accept all 100 cells
+    low, high = abs(26 / 2500 - 0.01), abs(24 / 2500 - 0.01)
+    assert low < high
+    theta, b = sgr_threshold(np.array([low] + [high] * 99), np.zeros(100, bool), 0.1, 0.1)
+    assert theta == high and b == pytest.approx(binomial_upper(0, 100, 0.1 / 7))
 
 
 def test_melki_rules_nest_inside_weed_in_set():

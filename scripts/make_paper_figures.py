@@ -56,7 +56,8 @@ POLICY = {'plug_in': (('Ngưỡng cố định', 'Fixed threshold'), '#eb6834', 
 INK, INK2, MUTED, GRID, BAND = '#0b0b0b', '#52514e', '#898781', '#e1e0d9', '#f1f0ec'
 LANG = 'vi'
 # --lncs (sensitivity figure only): drawn at the 12.2 cm text width of the LNCS template (the professor's, 30/11/2026),
-# with shorter panel titles and the 30 % deferral line without the name of the pilot criterion C3
+# with shorter panel titles, lower panels (8.5 cm high in all, 05/12/2026) and the 30 % deferral line without the name
+# of the pilot criterion C3
 LNCS = False
 LNCS_WIDTH_IN = 12.2 / 2.54
 
@@ -406,11 +407,13 @@ def draw_sensitivity(df, out):
     from matplotlib.lines import Line2D
     n_models, n_cases = df['model'].nunique(), df['model'].nunique() * len(TAUS)
     lm, aw = 0.55, FIG_W - 0.55 - 0.1
-    h_a, h_b = 2.05, 1.3
-    fig_h = 0.42 + h_a + 0.42 + h_b + 0.62
+    # --lncs: lower panels and title bands, 8.5 instead of 12.2 cm (05/12/2026, to fit the 15-page paper)
+    h_a, h_b = (1.25, 0.8) if LNCS else (2.05, 1.3)
+    top, gap = (0.32, 0.34) if LNCS else (0.42, 0.42)  # above panel (a); between the panels, with title (b)
+    fig_h = top + h_a + gap + h_b + 0.62
     fig = plt.figure(figsize=(FIG_W, fig_h), dpi=300, facecolor='white')
-    y_a = fig_h - 0.42 - h_a
-    y_b = y_a - 0.42 - h_b
+    y_a = fig_h - top - h_a
+    y_b = y_a - gap - h_b
     ax_a = fig.add_axes([lm / FIG_W, y_a / fig_h, aw / FIG_W, h_a / fig_h])
     ax_b = fig.add_axes([lm / FIG_W, y_b / fig_h, aw / FIG_W, h_b / fig_h])
     dot = 0.055  # inches
@@ -614,6 +617,8 @@ def main():
     matplotlib.use('Agg')
     import matplotlib.pyplot as plt
     style(plt)
+    if args.lncs:  # TrueType with a Unicode map, so the text of the PDF figure can be read and searched (not Type 3)
+        plt.rcParams['pdf.fonttype'] = 42
     figs = list(NAMES) if args.fig == 'all' else [args.fig]
     if 'conformal' in figs:
         data = conformal_data()
