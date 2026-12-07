@@ -460,7 +460,8 @@ def draw_row(sub, i, key, c, steps, rgb, p_cell, add_to_spray_cm2, paper=False, 
     span = vals.max() - min(vals.min(), 0)
     ax.set_xlim(min(vals.min(), 0) - (0.4 * span if vals.min() < 0 else 0.05 * span), vals.max() + 0.4 * span)
     for yy, v in zip(y, vals):
-        ax.text(v + (0.03 if v >= 0 else -0.03) * span, yy, signed(v), va='center', ha='left' if v >= 0 else 'right',
+        label = '0' if lncs and num(abs(v)) == '0' else signed(v)  # no "-0" in the LNCS figure
+        ax.text(v + (0.03 if v >= 0 else -0.03) * span, yy, label, va='center', ha='left' if v >= 0 else 'right',
                 fontsize=fs['bar'], color=INK)
     ax.set_yticks(y, BANDS, fontsize=fs['tick'] if paper else 9, color=INK2)
     ax.tick_params(axis='y', length=0)
@@ -468,7 +469,8 @@ def draw_row(sub, i, key, c, steps, rgb, p_cell, add_to_spray_cm2, paper=False, 
     for s in ax.spines.values():
         s.set_visible(False)
     total = num(sum(vals))
-    ax.set_title(T(f'IG theo dải phổ\n(cm², tổng {total} cm²)', f'IG by band\n(cm², total {total} cm²)') if paper else
+    ax.set_title(T('IG theo dải phổ\n(cm²)', 'IG by band\n(cm²)') if lncs else  # rounded bands may not add up to it
+                 T(f'IG theo dải phổ\n(cm², tổng {total} cm²)', f'IG by band\n(cm², total {total} cm²)') if paper else
                  T(f'Dải phổ đóng góp vào xác suất cỏ của ô\n(IG so với đất trống, cm²; tổng {total} cm²)',
                    f"Band contributions to the cell's weed probability\n(IG from bare soil, cm²; total {total} cm²)"),
                  fontsize=fs['panel'], color=INK2)
