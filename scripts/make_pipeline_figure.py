@@ -2,7 +2,9 @@
 segmentation (output 1) and per-cell spray decisions (output 2), with example explanations. Decisions are recomputed
 as in src.weeds.analyze for the primary setting (2-fold cross-fit by location on the pre-herbicide test tiles) and
 checked against the run's go_no_go.json before drawing. Text in the figure is Vietnamese (the audience); --lang en
-draws the English version (English text, decimal points), for the English version of the paper.
+draws the English version (English text, decimal points), for the English version of the paper. The narrow figure of
+the LNCS paper (--paper --width-in 4.8) shows the explanation of one DEFER cell as output 3, with the patches whose
+removal the model itself rescored (results/weeds_cfcheck).
 
   python scripts/make_pipeline_figure.py [--run results/weeds_pilot_b8] [--tile 2023-05-30_0720] [--lang en]
 """
@@ -14,13 +16,16 @@ import zipfile
 from pathlib import Path
 
 import numpy as np
+import pandas as pd
 from PIL import Image, ImageDraw
 
 ROOT_DIR = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT_DIR), str(ROOT_DIR / 'scripts')]
 from export_weeds_images import (B, G, R, band_limits, composite, date_en, date_vi, fixed_half_up,  # noqa: E402
                                  font)
+from make_counterfactual_figure import patch_boxes  # noqa: E402
 from src.weeds.analyze import ALPHA, BETA, PRIMARY, primary_decisions, test_location_folds  # noqa: E402
+from src.weeds.counterfactual import GSD_CM, PATCH  # noqa: E402
 from src.weeds.data import BANDS, SPLITS, TILE, load_split, split_ids, to_3class  # noqa: E402
 from src.weeds.decision import DEFER, NO_SPRAY, SPRAY, cell_table, decision_metrics, needs_spray  # noqa: E402
 
@@ -33,6 +38,7 @@ IMG, GAP_X, MARGIN = 440, 270, 40
 COLS = [MARGIN + i * (IMG + GAP_X) for i in range(3)]
 W, H = COLS[-1] + IMG + MARGIN, 1100
 Y_TAG, Y_TITLE, Y_IMG = 92, 128, 210
+CFCHECK = ROOT_DIR / 'results/weeds_cfcheck/cfcheck_cells.csv'  # removals rescored by the authors' 5-band model
 LANG = 'vi'  # 'en' with --lang en (set_language)
 # --paper (set_paper): the figure is printed 6.5 in wide, so a pixel is about 0.24 pt; text sizes are scaled by SCALE
 # to about 7 pt, the text is wrapped to its column, and the title and notes are left to the caption of the paper
@@ -54,8 +60,9 @@ def set_paper(width_in=6.5):
     IMG, GAP_X = 400, 330  # wider gaps for the larger processing-step boxes; the same total width
     COLS = [MARGIN + i * (IMG + GAP_X) for i in range(3)]
     W = COLS[-1] + IMG + MARGIN
-    # the image stack (40 px above the image) clear of the larger titles; 14, 66, 162 at 6.5 in
-    Y_TAG, Y_TITLE, Y_IMG = 14, 14 + round(52 * ZOOM), 14 + round(148 * ZOOM)
+    # the image stack (40 px above the image) clear of the larger titles; 14, 66, 162 at 6.5 in (the narrow figure, with
+    # output 3 below, has the images closer to the titles)
+    Y_TAG, Y_TITLE, Y_IMG = 14, 14 + round(52 * ZOOM), 14 + round((148 if ZOOM == 1 else 134) * ZOOM)
 
 
 def wrap(d, text, f, max_px):
@@ -132,8 +139,10 @@ def centred(d, cx, y, text, f, fill=DARK, **kw):
 
 
 def arrow(d, x0, x1, y):
-    d.line([(x0, y), (x1 - 18, y)], fill=TAG, width=6)
-    d.polygon([(x1, y), (x1 - 24, y - 14), (x1 - 24, y + 14)], fill=TAG)
+    """A horizontal arrow from x0 to x1 (to the left when x1 < x0)."""
+    way = 1 if x1 > x0 else -1
+    d.line([(x0, y), (x1 - 18 * way, y)], fill=TAG, width=6)
+    d.polygon([(x1, y), (x1 - 24 * way, y - 14), (x1 - 24 * way, y + 14)], fill=TAG)
 
 
 def step_box(d, cx, bottom, lines, half_width):
@@ -160,13 +169,14 @@ def dashed_rect(d, box, dash=14, gap=9, width=3, fill=GREY):
             s = e + gap
 
 
-def header(d, x, tag, title, suffix):
-    f_tag = font(s(20), True)
+def header(d, x, tag, title, suffix, dy=0):
+    """The tag and title of a column, dy pixels below the top row's."""
+    f_tag, y_tag, y_title = font(s(20), True), Y_TAG + dy, Y_TITLE + dy
     w = d.textlength(tag, font=f_tag)
-    d.rounded_rectangle([x, Y_TAG, x + w + 24, Y_TAG + s(32)], radius=8, fill=TAG)
-    d.text((x + 12, Y_TAG + s(4)), tag, font=f_tag, fill='white')
-    d.text((x, Y_TITLE), title, font=font(s(25), True), fill=DARK)
-    d.text((x + d.textlength(title + ' ', font=font(s(25), True)), Y_TITLE + s(4)), suffix, font=font(s(21)), fill=GREY)
+    d.rounded_rectangle([x, y_tag, x + w + 24, y_tag + s(32)], radius=8, fill=TAG)
+    d.text((x + 12, y_tag + s(4)), tag, font=f_tag, fill='white')
+    d.text((x, y_title), title, font=font(s(25), True), fill=DARK)
+    d.text((x + d.textlength(title + ' ', font=font(s(25), True)), y_title + s(4)), suffix, font=font(s(21)), fill=GREY)
 
 
 def captions(d, x, y, lines, max_px=None, sentence=False):
@@ -260,6 +270,61 @@ def explanation(c):
              'an inspector should check the cell.')
 
 
+def checked_removal(c, path=CFCHECK):
+    """The patches whose removal makes the model itself decide NO SPRAY in the DEFER cell c (a row of the decision
+    table), from src.weeds.counterfactual_check: their (x, y) pixel corners inside the cell. An error when `path` has no
+    such check of this cell under these thresholds, e.g. when the decisions drawn are another model's."""
+    t = pd.read_csv(path)
+    t = t[(t['tile'] == c['tile']) & (t['cell'] == c['cell'])]
+    if len(t) != 1 or not all(same(float(t.iloc[0][k]), float(c[k])) for k in ('lam_lo', 'lam_hi')):
+        raise ValueError(f'{path} has no check of cell {c["cell"]} of {c["tile"]} under the thresholds drawn here')
+    k = t.iloc[0]['k_no_spray_model']
+    if not np.isfinite(k):
+        raise ValueError(f'{path}: the model never decides NO SPRAY in cell {c["cell"]} of {c["tile"]}')
+    return patch_boxes(t.iloc[0])[:int(k)]
+
+
+def output3_lines(c, k):
+    """Output 3 in words, for a DEFER cell c between two finite thresholds, which the removal of k patches makes NO
+    SPRAY: why, and what would change the decision (the weed to add as add_to_spray_cm2 of src.weeds.counterfactual)."""
+    add = (max(c['lam_lo'], c['lam_hi']) - c['s']) * (PRIMARY['cell_size'] * GSD_CM) ** 2
+    n, patches = int(c['cell']) + 1, 'outlined patch' if k == 1 else f'{k} outlined patches'
+    return [T(f'Ô {n}, {DECISION[DEFER][0]}: nằm giữa hai ngưỡng',
+              f'Cell {n}, {DECISION[DEFER][0]}: between the two thresholds'),
+            T(f'Bỏ {k} vùng đã khoanh: {DECISION[NO_SPRAY][0]} (đã kiểm chứng)',
+              f'Without the {patches}: {DECISION[NO_SPRAY][0]} (verified)'),
+            T(f'Thêm {num(add)} cm² cỏ: {DECISION[SPRAY][0]}', f'With {num(add)} cm² more weed: {DECISION[SPRAY][0]}')]
+
+
+def draw_output3(img, rgb, pred, c, y0, size=236):
+    """Output 3 (narrow figure) from y0 down, under the input and the segmentation: the explanation of the DEFER cell
+    c in words and on its image (the model's weed pixels in the segmentation's colour, the patches to remove outlined),
+    reached from output 2 by an arrow. Returns the y below it."""
+    d = ImageDraw.Draw(img)
+    boxes, cell_px = checked_removal(c), PRIMARY['cell_size']
+    header(d, COLS[0], 'OUTPUT 3', T('Giải thích từng ô', 'Explanation per cell'), '', dy=y0 - Y_TAG)
+    bottom = captions(d, COLS[0], y0 + Y_TITLE - Y_TAG + s(38), output3_lines(c, len(boxes)))
+    x, y = COLS[1] + IMG - size, bottom - size - 6  # its right edge under the segmentation's
+    r, k = divmod(int(c['cell']), TILE // cell_px)
+    im = np.array(rgb)
+    im[pred == 2] = SEG[2][1]
+    im = Image.fromarray(im[r * cell_px:(r + 1) * cell_px, k * cell_px:(k + 1) * cell_px])
+    img.paste(im.resize((size, size), Image.LANCZOS), (x, y))
+    d.rectangle([x - 6, y - 6, x + size + 5, y + size + 5], outline=DECISION[DEFER][1], width=6)
+    d.text((x + 8, y + 2), str(int(c['cell']) + 1), font=font(s(19), True), fill='white', stroke_width=2,
+           stroke_fill='black')  # the cell's number, as on output 2
+    z = size / cell_px
+    for bx, by in boxes:
+        for grow, colour, width in ((7, 'black', 8), (5, 'white', 4)):
+            d.rectangle([round(x + bx * z) - grow, round(y + by * z) - grow, round(x + (bx + PATCH) * z) + grow,
+                         round(y + (by + PATCH) * z) + grow], outline=colour, width=width)
+    y_arrow = y + round(0.62 * size)  # below the middle, so that the step box clears the legend of output 1
+    arrow(d, COLS[2] - 12, x + size + 18, y_arrow)
+    step_box(d, (COLS[1] + IMG + COLS[2]) / 2, y_arrow - 18, T(['Mô-đun', 'giải thích'], ['Explanation', 'module']),
+             100)
+    return bottom
+
+
 def model_label(run):
     done = run / 'train_done.json'
     if done.exists():
@@ -313,7 +378,7 @@ def main():
     rgb = composite(test['x'][i], (R, G, B), lo, hi)
     pred = np.argmax(np.stack([1 - p_crop[i] - p_weed[i], p_crop[i], p_weed[i]]), axis=0)
     seg = Image.fromarray(np.array([c for _, c in SEG], dtype=np.uint8)[pred])
-    narrow = PAPER and ZOOM > 1  # larger text in the same layout: shorter labels, no explanation box
+    narrow = PAPER and ZOOM > 1  # larger text in the same layout: shorter labels, output 3 for the explanation box
     dmap = decision_map(rgb, cells, PRIMARY['cell_size'], words=not narrow)
 
     img = Image.new('RGB', (W, 2 * H if PAPER else H), 'white')  # --paper: cropped to its content at the end
@@ -355,6 +420,7 @@ def main():
     # --paper: each caption wrapped to its column (up to the next image, or the right margin)
     widths = [COLS[1] - COLS[0] - 30, COLS[2] - COLS[1] - 30, W - MARGIN - COLS[2]] if PAPER else [None] * 3
     ends = [captions(d, COLS[0], y_cap, [T(f'{len(BANDS)} dải phổ: {", ".join(BANDS)} (ảnh 16 bit)',
+                                           f'{len(BANDS)} bands: {", ".join(BANDS)}' if narrow else
                                            f'{len(BANDS)} bands: {", ".join(BANDS)} (16-bit image)'),
                                          T(f'{TILE} × {TILE} điểm ảnh ≈ {g(tile_m)} m × {g(tile_m)} m',
                                            f'{TILE} × {TILE} pixels ≈ {g(tile_m)} m × {g(tile_m)} m')], widths[0]),
@@ -362,6 +428,8 @@ def main():
                                           ['Each pixel: soil / maize / weed, with its',
                                            'probability → map of weed locations']), widths[1], sentence=True),
             captions(d, COLS[2], y_cap,
+                     T([f'Mỗi ô {g(cell_m)} m × {g(cell_m)} m, kèm độ phủ cỏ dự đoán'],
+                       [f'Each {g(cell_m)} m × {g(cell_m)} m cell with its predicted weed cover']) if narrow else
                      T([f'Mỗi ô {g(cell_m)} m × {g(cell_m)} m: phun, không phun hoặc chưa chắc → bản đồ phun cho cả '
                         'ruộng'], [f'Each {g(cell_m)} m × {g(cell_m)} m cell: spray, no spray or defer → spray map of '
                                    'the whole field']) if PAPER else  # wraps better than the slashes at print size
@@ -370,9 +438,14 @@ def main():
                        [f'Each {g(cell_m)} m × {g(cell_m)} m cell: spray / no spray /',
                         'defer → spray map of the whole field']), widths[2], sentence=True)]
     y_leg = max(ends) + s(12) if PAPER else y_cap + 66
-    ends = [legend(d, COLS[1], y_leg, SEG, widths[1]), legend(d, COLS[2], y_leg, [v for v in DECISION.values()],
+    y_seg, y_dec = (ends[1] + s(6), ends[2] + s(6)) if narrow else (y_leg, y_leg)  # narrow: room for output 3 below
+    y_out3 = ends[0] + s(20)
+    ends = [legend(d, COLS[1], y_seg, SEG, widths[1]), legend(d, COLS[2], y_dec, [v for v in DECISION.values()],
                                                                widths[2])]
-    if narrow:  # no explanation box: the caption and the counterfactual figure of the paper give the explanations
+    if narrow:  # output 3 in the place of the explanation box: the first DEFER cell of the tile, if any
+        defer = cells[cells['decision'] == DEFER]
+        if len(defer):
+            ends.append(draw_output3(img, rgb, pred, defer.iloc[0], y_out3))
         img = img.crop((0, 0, W, max(ends) + s(8)))
         out = Path(args.out)
         img.save(out)
