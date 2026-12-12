@@ -11,9 +11,10 @@ and, for DEFER cells only, check: the model rescores the tile with the cell's ra
 One-time steps, timed once: loading the model, and calibrating the thresholds from the saved test maps.
 
 The first tile is a warm-up (the first forward pass allocates memory) and is reported apart. Per hectare: the median
-seconds per tile times the tiles in one hectare (600 px x 2.5 mm = 1.5 m tiles); the check: the median seconds per
-DEFER cell times the DEFER cells of one hectare at the share of the reported test cells (results/weeds_xai/decisions.csv).
-The Colab results used float16 autocast on a T4 GPU; this script measures this machine only.
+seconds per tile times the tiles in one hectare (600 px x 2.5 mm = 1.5 m tiles); the check: the mean seconds per DEFER
+cell (the number of images differs between cells) times the DEFER cells of one hectare at the share of the reported test
+cells (results/weeds_xai/decisions.csv). This script measures this machine only; src/weeds/timing.py measures a Colab
+GPU.
 
     .venv/Scripts/python scripts/time_pipeline.py [--tiles 5] [--check 2] [--out results/weeds_timing/cpu.json]
 """
@@ -132,8 +133,9 @@ def main(argv=None):
         cells_per_ha = per_ha * (C.TILE // PL.CELL) ** 2
         report['check'] = {'cells': checked, 'defer_share': defer_share, 'cells_per_ha': cells_per_ha}
         if checked:
-            s = statistics.median(c['seconds'] for c in checked)
-            report['check'] |= {'median_s_per_defer_cell': s,
+            seconds = [c['seconds'] for c in checked]
+            s = statistics.fmean(seconds)
+            report['check'] |= {'median_s_per_defer_cell': statistics.median(seconds), 'mean_s_per_defer_cell': s,
                                 'minutes_per_ha': s * defer_share * cells_per_ha / 60}
 
     a.out.parent.mkdir(parents=True, exist_ok=True)
@@ -144,7 +146,7 @@ def main(argv=None):
                                                            for k, v in report['minutes_per_ha'].items()))
     if report.get('check', {}).get('cells'):
         c = report['check']
-        print(f'check of DEFER cells: {c["median_s_per_defer_cell"]:.1f} s per cell (median of {len(c["cells"])}); '
+        print(f'check of DEFER cells: {c["mean_s_per_defer_cell"]:.1f} s per cell (mean of {len(c["cells"])}); '
               f'{c["defer_share"]:.1%} of the cells are DEFER -> {c["minutes_per_ha"]:.1f} min per hectare')
     print(f'written: {a.out}')
 

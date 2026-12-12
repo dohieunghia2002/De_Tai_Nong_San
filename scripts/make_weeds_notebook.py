@@ -9,6 +9,7 @@ to GitHub. Rerun after any change in src/weeds:  python scripts/make_weeds_noteb
   notebooks/colab_weeds_cfcheck.ipynb  model check of the counterfactual explanations (src/weeds/counterfactual_check.py)
   notebooks/colab_weedmap_data.ipynb   WeedMap, the second dataset: download and prepare the RedEdge tiles (CPU)
   notebooks/colab_weedmap_train.ipynb  WeedMap: data checks, training on 000-002 and 004, test probabilities of 003
+  notebooks/colab_weeds_timing.ipynb   time of each step of the system on a T4 GPU (src/weeds/timing.py)
 """
 import json
 import sys
@@ -17,7 +18,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from src.weeds.analyze import PRIMARY  # noqa: E402  (names the Drive folders of the runs that depend on it)
-from src.weeds.decision import NO_SPRAY  # noqa: E402
+from src.weeds.decision import DEFER, NO_SPRAY  # noqa: E402
 
 # e.g. tau0.001_argmax: runs of another primary setting (tau, cell score) go to another Drive folder
 TAU_TAG = f"tau{PRIMARY['tau']:g}_{PRIMARY['score']}"
@@ -67,8 +68,9 @@ def write_notebook(name, gpu=True, modules=None):
 files = {m: (ROOT / m).read_text(encoding='utf-8') for m in MODULES}
 
 
-def setup_code(run_lines, run_print):
-    """Section 1 of every notebook: mount Drive, write the embedded sources, define run()."""
+def setup_code(run_lines, run_print, embedded=None):
+    """Section 1 of every notebook: mount Drive, write the embedded sources (default: every module of MODULES),
+    define run()."""
     return f'''
 import os, sys, json
 from pathlib import Path
@@ -82,7 +84,7 @@ for p in (DATA_DRIVE, RUN):
     p.mkdir(parents=True, exist_ok=True)
 
 WORK = Path('/content/weeds_pilot')
-FILES = {json.dumps(files, ensure_ascii=False)}
+FILES = {json.dumps(embedded or files, ensure_ascii=False)}
 for rel, text in FILES.items():
     path = WORK / rel
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -1230,3 +1232,141 @@ md('''
 ''')
 
 write_notebook('colab_weedmap_train.ipynb', modules=WEEDMAP_TRAIN_MODULES)
+
+# ---------------------------------------------------------------------------------------------------------------------
+# Time of each step of the system on a Colab GPU (src/weeds/timing.py), for the "real time" part of the applied
+# master's project; scripts/time_pipeline.py measures the laptop's CPU. Same tiles, thresholds and DEFER cells as the
+# XAI run (results/weeds_xai). It embeds only the modules it needs, so the other notebooks do not change.
+TIMING_MODULES = ['src/__init__.py'] + [f'src/weeds/{m}.py' for m in ('__init__', 'data', 'model', 'train', 'decision',
+                                                                      'analyze', 'authors', 'explain', 'counterfactual',
+                                                                      'counterfactual_check', 'timing')]
+timing_files = {m: (ROOT / m).read_text(encoding='utf-8') for m in TIMING_MODULES}
+if CF_INPUTS['decisions.csv']:
+    _rows = [line.split(',') for line in CF_INPUTS['decisions.csv'].splitlines()]
+    _tile, _decision = _rows[0].index('tile'), _rows[0].index('decision')
+    N_TILES = f"{len({r[_tile] for r in _rows[1:]})} ô ảnh"
+    N_DEFER = f"{sum(int(r[_decision]) == DEFER for r in _rows[1:])} ô"
+else:
+    N_TILES, N_DEFER = 'các ô ảnh', 'các ô'
+
+md(f'''
+# Đo thời gian xử lý từng khâu của hệ thống trên GPU T4
+
+Mục đích: đo thời gian từng khâu của hệ thống trên GPU T4 của Colab, cho phần "thời gian thực" của đề án. Số đo dùng để so với số đo trên CPU laptop (`results/weeds_timing/cpu.json`, do `scripts/time_pipeline.py` đo) và quy ra thời gian xử lý 1 ha. Notebook chỉ chạy suy luận bằng mô hình công bố của tác giả (`dlv3p_msi_3`, 5 dải), không huấn luyện gì. Thời gian: vài phút GPU.
+
+Đo trên {N_TILES} test của 3 đợt bay trước ngày phun, với đúng ngưỡng đã báo cáo (`results/weeds_xai/decisions.csv`, nhúng sẵn trong notebook):
+- **đọc ảnh:** 5 dải PNG 16 bit của một ô ảnh (kèm file nhãn, như phép đo trên laptop), đọc từ file zip của bộ dữ liệu trên ổ đĩa máy Colab;
+- **phân vùng:** mô hình chạy từng ô ảnh một, ra bản đồ xác suất; đo cả float32 (như trên laptop) và float16 (như lúc tính các quyết định đã báo cáo);
+- **quyết định:** điểm và quyết định ba mức của 9 ô lưới;
+- **giải thích nhanh:** ước lượng phản thực từ bản đồ xác suất, không chạy lại mô hình;
+- **phân vùng theo lô:** mô hình chạy 8 ô ảnh một lần, là cách xử lý cả ruộng trên GPU;
+- **kiểm chứng phản thực:** chỉ cho {N_DEFER} CHƯA CHẮC. Quét dừng khi mô hình ra KHÔNG PHUN và đã qua cả hai số ước lượng, như nút "cho mô hình chấm lại" trong demo; mỗi lần mô hình cũng chấm 2 ảnh như demo.
+
+Số phút cho 1 ha tính với các ô ảnh phủ mặt ruộng đúng một lần. Nó **không gồm** thời gian bay, chép ảnh từ máy bay, căn khớp 5 dải phổ, xử lý phần ảnh chồng nhau và gắn tọa độ; notebook không đo các việc này. Tổng của bốn khâu đầu (`total`) cũng **chưa gồm** kiểm chứng phản thực: khâu này có dòng riêng, và chỉ tính cho các ô CHƯA CHẮC, không tính các ô PHUN.
+
+Hai ô ảnh đầu của mỗi kiểu số thực chỉ để GPU "khởi động", không tính vào thống kê. Notebook cũng đếm số ô có quyết định khác `decisions.csv`, để chắc thứ được đo đúng là hệ thống đã báo cáo.
+
+**Cách chạy:** *Runtime → Change runtime type → T4 GPU*, rồi *Runtime → Run all*. Ở mục 1, Colab hỏi quyền truy cập Google Drive: bấm đồng ý.
+- Mục 2–3 dùng lại file zip của bộ dữ liệu và `ckpts.zip` đã có trên Drive từ các notebook trước; nếu chưa có thì tự tải.
+- Muốn đo lại, hoặc phiên bị ngắt giữa chừng: bấm *Run all* lần nữa, mục 2–3 tự bỏ qua phần đã có.
+- Thời gian đo phụ thuộc máy Colab được cấp, nên notebook ghi lại tên GPU và CPU. Nếu Colab cấp GPU khác T4, kết quả vẫn đúng cho GPU đó.
+- Nếu một bước bị lỗi, "Run all" sẽ dừng ở bước đó: gửi thông báo lỗi cho Claude.
+
+Kết quả nằm ở `MyDrive/De_Tai_Nong_San/weeds_pilot/timing_authors_msi3/colab.json`. Mục 6 tạo `ket_qua_weeds_timing.zip` để tải về.
+''')
+
+md('## 1. Kết nối Drive và ghi mã nguồn (chạy ở **mọi** phiên)')
+code(setup_code('''
+RUN = BASE / 'timing_authors_msi3'  # time of each step of the system with the authors' 5-band model
+OUT = RUN / 'colab.json'
+RESULTS = Path('results/weeds_timing')  # folder inside the downloaded zip
+ZIP = DATA_DRIVE / 'weedsgalore-dataset.zip'
+CKPT_ZIP = BASE / 'authors_ckpts' / 'ckpts.zip'  # shared with colab_weeds_authors.ipynb, _xai and _cfcheck
+''', "print('Thư mục kết quả:', RUN)", embedded=timing_files))
+
+md('## 2. Phần A: file zip của bộ dữ liệu trên Drive (337 MB, bỏ qua nếu đã có)')
+code(f'''
+if not ZIP.exists() or ZIP.stat().st_size != {ZIP_BYTES}:
+    subprocess.run(['curl', '-L', '--retry', '3', '-o', str(ZIP), '{ZIP_URL}'], check=True)
+assert ZIP.stat().st_size == {ZIP_BYTES}, f'Kích thước file zip không đúng: {{ZIP.stat().st_size}}'
+print('File zip của bộ dữ liệu đã có trên Drive:', ZIP)
+''')
+
+md('## 3. Phần A: tải mô hình của tác giả lên Drive (887 MB, bỏ qua nếu đã có)')
+code('''
+from src.weeds.authors import CKPT_URL, CKPT_ZIP_BYTES
+
+CKPT_ZIP.parent.mkdir(parents=True, exist_ok=True)
+if not CKPT_ZIP.exists() or CKPT_ZIP.stat().st_size != CKPT_ZIP_BYTES:
+    subprocess.run(['curl', '-L', '--retry', '3', '-o', str(CKPT_ZIP), CKPT_URL], check=True)
+assert CKPT_ZIP.stat().st_size == CKPT_ZIP_BYTES, f'Kích thước ckpts.zip không đúng: {CKPT_ZIP.stat().st_size}'
+print('ckpts.zip đã có trên Drive:', CKPT_ZIP)
+''')
+
+md('''
+## 4. Phần B: kiểm tra GPU, chép dữ liệu và mô hình về máy Colab
+
+Trước mục này: *Runtime → Change runtime type → T4 GPU*, rồi chạy lại mục 1. File zip của bộ dữ liệu được chép về ổ đĩa của máy Colab, để khâu đọc ảnh đọc từ ổ đĩa của máy như trên laptop, không đọc qua Drive.
+''')
+code(f'''
+import shutil, zipfile, torch
+!nvidia-smi -L
+print('PyTorch', torch.__version__, '| CUDA:', torch.cuda.is_available())
+assert torch.cuda.is_available(), 'Chưa có GPU: đổi runtime sang T4 rồi chạy lại mục 1.'
+LOCAL_ZIP = Path('/content/weedsgalore-dataset.zip')
+if not LOCAL_ZIP.exists() or LOCAL_ZIP.stat().st_size != ZIP.stat().st_size:
+    shutil.copy(ZIP, LOCAL_ZIP)
+CKPT = Path('/content/ckpts/dlv3p_msi_3.pth')
+CKPT.parent.mkdir(exist_ok=True)
+with zipfile.ZipFile(CKPT_ZIP) as z:
+    member = 'ckpts/dlv3p_msi_3.pth'
+    if not CKPT.exists() or CKPT.stat().st_size != z.getinfo(member).file_size:
+        tmp = CKPT.with_suffix('.tmp')
+        tmp.write_bytes(z.read(member))
+        tmp.replace(CKPT)
+# the decisions, thresholds and bare-soil values of results/weeds_xai, embedded when this notebook was generated
+CF_INPUTS = {CF_INPUTS!r}
+assert all(CF_INPUTS.values()), ('Notebook được sinh khi results/weeds_xai chưa có kết quả XAI của thiết lập chính '
+                                 'hiện tại: chạy colab_weeds_xai.ipynb, giải nén kết quả, rồi nhờ Claude sinh lại notebook này.')
+INPUTS = Path('/content/timing_inputs')
+INPUTS.mkdir(exist_ok=True)
+for name, text in CF_INPUTS.items():
+    (INPUTS / name).write_text(text)
+print(LOCAL_ZIP, f'{{LOCAL_ZIP.stat().st_size / 1e6:.0f}} MB |', CKPT, f'{{CKPT.stat().st_size / 1e6:.0f}} MB')
+''')
+
+md('''
+## 5. Đo thời gian (vài phút)
+
+Mỗi ô ảnh in một dòng với thời gian từng khâu (giây). Các dòng tóm tắt ở cuối:
+- `float32, one tile per pass` và `float16, one tile per pass`: trung vị số giây mỗi ô ảnh của từng khâu, không tính 2 ô ảnh khởi động. Dòng `per hectare, without the check` quy ra số phút cho 1 ha, chưa gồm kiểm chứng phản thực.
+- `decisions differing from the saved ones`: số ô có quyết định khác `decisions.csv`. Chạy lại mô hình trên GPU có thể làm điểm của một ô lệch 1–2 điểm ảnh cỏ so với bản đồ đã lưu (độ lệch lớn nhất in ở cuối dòng), nhưng ở lần kiểm chứng trước (181 ô PHUN và CHƯA CHẮC) không có ô nào đổi quyết định. Vì vậy con số này nên bằng 0 hoặc rất nhỏ (có một ô chỉ cách ngưỡng đúng 1 điểm ảnh); nếu lệch nhiều thì dừng lại và báo cho Claude.
+- `batches of 8`: phân vùng theo lô, và tổng thời gian cho 1 ha khi cộng thêm đọc ảnh, quyết định và giải thích nhanh.
+- `check of ... DEFER cells`: kiểm chứng phản thực, tính trung bình cho mỗi ô CHƯA CHẮC vì số ảnh phải chấm khác nhau giữa các ô. `still DEFER when rescored` là số ô vẫn CHƯA CHẮC khi mô hình chấm lại; nên bằng số ô được kiểm chứng. Số giây mỗi ô sẽ nhỏ hơn số trong bài báo (khoảng 0,4 giây, tức 9 phút cho 1 ha): lần đó mỗi ô chấm 8 ảnh, còn ở đây dừng như demo nên phần lớn chỉ chấm 3 ảnh.
+''')
+code('''
+assert RUN.is_dir(), 'Drive đã ngắt kết nối (mục 7), kết quả sẽ không lên được Drive: bấm Run all để đo lại.'
+run('src.weeds.timing', '--zip', LOCAL_ZIP, '--ckpt', CKPT, '--decisions', INPUTS / 'decisions.csv',
+    '--soil', INPUTS / 'soil_baseline.json', '--out', OUT)
+''')
+
+md('## 6. Đóng gói kết quả')
+code('''
+import zipfile
+ZIP_OUT = BASE / 'ket_qua_weeds_timing.zip'
+with zipfile.ZipFile(ZIP_OUT, 'w', zipfile.ZIP_DEFLATED) as z:
+    z.write(OUT, RESULTS / OUT.name)
+print('Đã tạo', ZIP_OUT)
+''')
+
+md('## 7. Ghi hết dữ liệu lên Drive (chờ dòng "Đã ghi hết" rồi mới đóng phiên)')
+code('''
+drive.flush_and_unmount()
+print('Đã ghi hết dữ liệu lên Drive. Có thể đóng phiên Colab.')
+''')
+
+md('''
+**Bước tiếp theo:** tải `ket_qua_weeds_timing.zip` (trong `MyDrive/De_Tai_Nong_San/weeds_pilot/`) về thư mục gốc của repo rồi nhờ Claude giải nén (vào `results/weeds_timing/`) và so với số đo trên laptop.
+''')
+
+write_notebook('colab_weeds_timing.ipynb', modules=TIMING_MODULES)
