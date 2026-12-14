@@ -96,7 +96,8 @@ def soil_baseline():
 
 def unpack_zips(files):
     """Replace every uploaded .zip by the .png files inside it (read in memory, never extracted to disk; names reduced
-    to their last part). The total uncompressed size is checked before anything is read."""
+    to their last part). The total uncompressed size is checked before anything is read. Raises ValueError with a
+    message for the page when a zip is too large or cannot be read."""
     out = []
     for name, data in files:
         if not name.lower().endswith('.zip'):
@@ -107,11 +108,15 @@ def unpack_zips(files):
                 # only band files: a zip may also hold a label image, or the '__MACOSX/._*' metadata macOS adds
                 members = [i for i in zf.infolist() if not i.is_dir() and '__MACOSX' not in i.filename
                            and not Path(i.filename).name.startswith('._') and BAND_FILE.match(Path(i.filename).name)]
-                if sum(i.file_size for i in members) > MAX_ZIP_BYTES:
-                    raise ValueError(f'File "{name}" giải nén ra quá lớn.')
-                out += [(Path(i.filename).name, zf.read(i)) for i in members]
-        except zipfile.BadZipFile:
-            raise ValueError(f'Không mở được file "{name}" như một file zip.') from None
+                too_large = sum(i.file_size for i in members) > MAX_ZIP_BYTES
+                if not too_large:
+                    out += [(Path(i.filename).name, zf.read(i)) for i in members]
+        except Exception:  # damaged, password-protected or packed in another way: zipfile and zlib raise many types
+            raise ValueError(f'Không đọc được file "{name}" như một file zip: file bị hỏng, có mật khẩu, hoặc nén theo '
+                             'kiểu không hỗ trợ. Hãy nén lại thành file zip thường, không đặt mật khẩu.') from None
+        if too_large:
+            raise ValueError(f'File "{name}" giải nén ra quá {MAX_ZIP_BYTES // 2 ** 20} MB. Hãy chia ảnh vào nhiều file '
+                             'zip nhỏ hơn.')
     return out
 
 

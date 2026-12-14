@@ -4,7 +4,9 @@
 
 ## 0. Bắt đầu phiên mới: trạng thái và việc cần làm (16/11/2026)
 
-**Mới nhất (09/12/2026): đọc ý 9 ở cuối mục này** (trả lời của thầy ngày 02/12, các việc A, C đã làm, bộ dữ liệu thứ hai WeedMap: thiết lập đã khóa, bước (a) chuẩn bị dữ liệu và (b) huấn luyện đã chạy trên Colab, (c) tầng quyết định đã chạy trên máy; bài LNCS: mục 4 viết ngày 04/12, ngày 05/12 cắt còn 15 trang kể cả tài liệu tham khảo, có nháp tóm tắt và kết luận, rồi sửa theo góp ý của thầy ngày 28/11, điền tác giả (chỉ người dùng) và thêm đoạn cấu trúc bài báo, vẫn 15 trang; ngày 06/12 sửa 6 chỗ sau lượt rà soát và xóa comment nội bộ của `main.tex`, vẫn 15 trang; ngày 07/12 đọc lần cuối rồi sửa 6 chỗ và câu Tóm tắt; ngày 08/12 rà mục 3 (sửa 8 chỗ, vẽ lại Hình 1), mục 4 (sửa 7 chỗ) và mục 2 (sửa 8 chỗ); ngày 09/12 rà Tóm tắt, Giới thiệu, Kết luận (sửa 7 chỗ), vẫn 15 trang, bài sẵn sàng gửi thầy; kết quả và việc tiếp theo ở cuối ý 9, mục "Bài LNCS, cập nhật 05/12/2026").
+**Mới nhất (14/12/2026): ý 10 ở cuối mục này** (phần ứng dụng cho đề án: đo thời gian xử lý, trang demo "Xử lý cả đợt bay", quy trình cho người vận hành).
+
+**Về bài báo (09/12/2026): đọc ý 9** (trả lời của thầy ngày 02/12, các việc A, C đã làm, bộ dữ liệu thứ hai WeedMap: thiết lập đã khóa, bước (a) chuẩn bị dữ liệu và (b) huấn luyện đã chạy trên Colab, (c) tầng quyết định đã chạy trên máy; bài LNCS: mục 4 viết ngày 04/12, ngày 05/12 cắt còn 15 trang kể cả tài liệu tham khảo, có nháp tóm tắt và kết luận, rồi sửa theo góp ý của thầy ngày 28/11, điền tác giả (chỉ người dùng) và thêm đoạn cấu trúc bài báo, vẫn 15 trang; ngày 06/12 sửa 6 chỗ sau lượt rà soát và xóa comment nội bộ của `main.tex`, vẫn 15 trang; ngày 07/12 đọc lần cuối rồi sửa 6 chỗ và câu Tóm tắt; ngày 08/12 rà mục 3 (sửa 8 chỗ, vẽ lại Hình 1), mục 4 (sửa 7 chỗ) và mục 2 (sửa 8 chỗ); ngày 09/12 rà Tóm tắt, Giới thiệu, Kết luận (sửa 7 chỗ), vẫn 15 trang, bài sẵn sàng gửi thầy; kết quả và việc tiếp theo ở cuối ý 9, mục "Bài LNCS, cập nhật 05/12/2026").
 
 **Trạng thái:**
 - **Thiết lập chính:** ô 0,5 m, τ = 0,1%, điểm s là tỉ lệ điểm ảnh mà mô hình xếp vào lớp cỏ, α = β = 0,1, gộp 3 đợt bay trước ngày phun, hiệu chỉnh chéo 2 phần theo vị trí. Xem CLAUDE.md, mục "Tầng quyết định".
@@ -389,6 +391,24 @@
      - **Việc tiếp theo (cập nhật 08/12):** người dùng gửi bài cho thầy. Các việc trước đó: (0) nhóm sửa không tốn chỗ và việc xóa comment đã xong; E1, E2 đã thêm bản ngắn (07/12); (1) người dùng đọc nháp tóm tắt, kết luận và các thay đổi ở ý "Cần người dùng xem lại"; (2) khối tác giả: đã điền; (3) chuyển bảng đối chiếu `data/bai_bao/kiem_tra.py` sang bản LNCS (chưa làm); lượt đọc độc lập đã làm (07/12); (4) commit và push: đã làm (07/12). Sau khi thêm E1, E2 bản ngắn (07/12) chỉ còn khoảng 1 dòng trống (trang cuối 0,98): thêm gì cũng phải bớt chỗ khác.
      - Còn ghi nhận, chưa làm: các dòng chuyển ô theo độ bất định của mô hình yếu trong Bảng 3 để "--" (chưa tính). (Lỗi chữ khi trích từ PDF của Hình 2 và 3 đã sửa ngày 06/12.)
    - Commit trên `main`, chưa push: `9eeaf80` (việc A), `6797921` (việc C), và commit WeedMap bước (a). Sinh lại các notebook: các notebook cũ không đổi byte nào. Nhãn 10000 thành cây trồng chỉ khi ≥ 99,9% số điểm ảnh 10000 hợp lệ có màu xanh lá trên ảnh nhãn màu, ngược lại bỏ qua; số điểm ảnh lệch giữa nhãn chỉ số và ảnh màu chỉ ghi lại, đọc trước khi huấn luyện. (Việc ghi lúc đó, "người dùng chạy notebook (a), kiểm `prep_summary.json` rồi mới viết notebook (b)", đã làm: lần chạy 2 của (a) ở trên, notebook (b) viết ngày 03/12.)
+
+10. **Phần ứng dụng cho đề án (11–14/12/2026).** Người dùng cần đưa đề tài thành đề án thạc sĩ định hướng ứng dụng, nên cần phần triển khai và kiểm nghiệm, không chỉ kết quả nghiên cứu. Đề cương do người khác soạn, Claude không soạn. Cách chạy và số liệu của các việc dưới đây ở CLAUDE.md.
+   - **Đo thời gian xử lý** trên laptop (`results/weeds_timing/cpu.json`) và GPU T4 (`results/weeds_timing/colab.json`).
+   - **Trang demo "Xử lý cả đợt bay"** (13/12, người dùng yêu cầu "hãy làm phần triển khai"): nhận ảnh của một đợt bay, xuất file Excel liệt kê ô CHƯA CHẮC, PHUN, KHÔNG PHUN và bản đồ từng ô ảnh.
+     - Một agent độc lập kiểm lại (13–14/12): tự viết mã tính lại thì quyết định, ngưỡng và file Excel khớp ở cả 216 ô; mô hình chạy thật trên laptop cho cả ba đợt bay cũng ra đúng 216/216 ô đã báo cáo.
+     - Agent nêu 9 nhóm phát hiện, đã sửa hết ngày 14/12, không đổi cách tính quyết định:
+       1. Trang đánh dấu kết quả của lần chạy trước khi ảnh đang chọn là đợt khác; tên file tải về và dòng "Ảnh đã xử lý" trong file Excel cho biết là của đợt nào.
+       2. Trang và file Excel phân biệt ô ảnh đã đánh giá, ô ảnh ngoài phạm vi và ô ảnh mô hình đã học.
+       3. Thời gian cho 1 ha ghi theo ảnh mới (9 đến 13 giờ trên laptop), vì con số 7,8 giờ chỉ đúng khi có 3,2% ô CHƯA CHẮC.
+       4. Quy trình thêm: ghi hướng đầu ảnh, GPS lệch tới khoảng 5 m, phần đất không có quyết định, tải hai file ngay, cách mở hệ thống, chia nhiều lần chạy.
+       5. Câu về nhãn được viết lại cho đúng: nhãn của một ô ảnh không ảnh hưởng đến quyết định của chính nó, còn hai ngưỡng thì hiệu chỉnh bằng nhãn của nửa vị trí còn lại.
+       6. File zip hỏng hoặc có mật khẩu được báo bằng tiếng Việt; trang báo thiếu `openpyxl` trước khi chạy.
+       7. Upload lại cùng bộ ảnh theo thứ tự khác thì không phải chạy lại.
+       8. Test cho bản đồ và hai file tải về. Gài thử 42 lỗi, trong đó có 16 lỗi mà test cũ bỏ lọt: test nhanh bắt được cả 42.
+       9. File Excel ghi rõ số vùng cần bỏ ở ô PHUN chỉ là ước lượng: trùng với mô hình ở 68/174 ô, lệch nhiều nhất 32 vùng.
+     - Hai mã ô ảnh chỉ khác nhau chữ hoa, chữ thường vẫn được coi là hai ô ảnh; trên Windows, giải nén file bản đồ thì hai ảnh này trùng tên. Chưa xử lý vì hiếm gặp.
+   - **Quy trình cho người vận hành:** `docs/QUY_TRINH_VAN_HANH.md`.
+   - **Chưa có:** trang hiệu chỉnh lại hai ngưỡng cho ruộng mới (nay phải chạy bằng mã nguồn), tọa độ của ô, tự căn khớp dải phổ và cắt ảnh, thử ngoài ruộng thật.
 
 **Lưu ý kỹ thuật (16/11):**
 - **Nhãn "cần phun":** mọi chỗ xác định ô có cần phun không phải dùng `decision.needs_spray(w, tau)`. Ở τ = 0 ("có cỏ là phun") nó là `w > 0`; viết `w >= tau` thì ô nào cũng thành cần phun.

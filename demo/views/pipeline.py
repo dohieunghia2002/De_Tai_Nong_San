@@ -32,42 +32,22 @@ st.markdown('Đưa vào **một ô ảnh drone 5 dải phổ** (1,5 m × 1,5 m).
 
 # ---------------------------------------------------------------- model
 
-if C.MAIN_MODEL not in C.available_models():
-    st.error('Thiếu bản đồ xác suất đã lưu của mô hình chính (`results/weeds_authors/dlv3p_msi_3/probs_*.npz`, không có '
-             'trên GitHub): hai ngưỡng conformal được hiệu chỉnh trên đó. Giải nén gói kết quả Colab vào `results/`.')
-    st.stop()
-if not PL.CKPT.exists():
-    if PL.CKPT_ZIP.exists():
-        try:
-            with st.spinner('Lấy mô hình dlv3p_msi_3 ra khỏi ckpts.zip (một lần)…'):
-                PL.extract_checkpoint()
-        except ValueError as e:
-            st.error(str(e))
-            st.stop()
-    else:
-        st.error(f'Chưa có mô hình của tác giả. Tải `ckpts.zip` (887 MB) từ {PL.CKPT_URL} (hoặc từ Google Drive, thư mục '
-                 '`De_Tai_Nong_San/weeds_pilot/authors_ckpts/`) và đặt vào `data/weedsgalore/ckpts/`.')
-        st.stop()
-
-
-@st.cache_resource(show_spinner='Đang nạp mô hình phân vùng…')
-def model():
-    return PL.load_model()
+ui.need_model()
 
 
 @st.cache_data(max_entries=8, show_spinner=False)
 def segment(x):
-    return PL.segment(model(), x)
+    return PL.segment(ui.model(), x)
 
 
 @st.cache_data(max_entries=16, show_spinner=False)
 def check_cell(x, row):
-    return PL.model_check(model(), x, pd.Series(row))
+    return PL.model_check(ui.model(), x, pd.Series(row))
 
 
 @st.cache_data(max_entries=16, show_spinner=False)
 def attribute_cell(x, cell_idx):
-    return PL.attributions(model(), x, cell_idx)
+    return PL.attributions(ui.model(), x, cell_idx)
 
 
 @st.cache_data(max_entries=8, show_spinner=False)

@@ -199,8 +199,8 @@ def test_every_page_runs():
     at = AppTest.from_file(str(ROOT_DIR / 'demo/app.py'), default_timeout=300)
     pages = ['overview', 'dataset', 'segmentation', 'decision', 'explanation', 'faithfulness']
     ckpts = C.IMAGES / 'ckpts'
-    if (ckpts / 'dlv3p_msi_3.pth').exists() or (ckpts / 'ckpts.zip').exists():  # the pipeline page runs the model
-        pages.insert(0, 'pipeline')
+    if (ckpts / 'dlv3p_msi_3.pth').exists() or (ckpts / 'ckpts.zip').exists():  # these pages run the model
+        pages[:0] = ['pipeline', 'flight']  # the flight page only when its button is pressed (test_demo_flight.py)
     for page in pages:
         at.switch_page(f'views/{page}.py')
         at.run()

@@ -5,6 +5,8 @@ test drives the app through its upload branch with real tiles (about a minute: o
 import io
 import os
 import sys
+import zipfile
+import zlib
 from pathlib import Path
 
 import numpy as np
@@ -50,7 +52,6 @@ def test_read_band_files_orders_the_bands_and_keeps_16_bit():
 
 
 def zipped(files, folder=''):
-    import zipfile
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, 'w') as zf:
         for name, data in files:
@@ -71,6 +72,30 @@ def test_read_band_files_takes_a_zip_of_the_five_files():
         PL.read_band_files([('hong.zip', b'not a zip')])
     with pytest.raises(ValueError, match='thiếu dải'):
         PL.read_band_files([('mau.zip', zipped(files[:3]))])
+
+
+def test_zips_that_cannot_be_read_are_refused_with_a_message(monkeypatch):
+    """zipfile raises other errors than BadZipFile for a zip with a password, one packed by Deflate64 and one
+    whose compressed data is damaged."""
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, 'w', zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr('o_R.png', bytes(range(256)) * 5000)
+    good = buf.getvalue()
+    directory = good.index(b'PK\x01\x02')
+    password, deflate64, damaged = (bytearray(good) for _ in range(3))
+    password[6] |= 1  # the 'encrypted' flag, in the header of the file and in the directory of the zip
+    password[directory + 8] |= 1
+    deflate64[8] = deflate64[directory + 10] = 9  # the compression method
+    damaged[40:60] = b'\xff' * 20
+    for data, error in ((password, RuntimeError), (deflate64, NotImplementedError), (damaged, zlib.error)):
+        with pytest.raises(error):  # the test files are what they should be
+            zipfile.ZipFile(io.BytesIO(data)).read('o_R.png')
+        with pytest.raises(ValueError, match='"bay.zip" như một file zip: file bị hỏng, có mật khẩu'):
+            PL.unpack_zips([('bay.zip', bytes(data))])
+    assert PL.unpack_zips([('bay.zip', good)])[0][0] == 'o_R.png'
+    monkeypatch.setattr(PL, 'MAX_ZIP_BYTES', 2 ** 20)  # the zip holds 1.2 MB
+    with pytest.raises(ValueError, match='quá 1 MB. Hãy chia ảnh vào nhiều file zip'):
+        PL.unpack_zips([('bay.zip', good)])
 
 
 @pytest.mark.parametrize('files, message', [
@@ -106,7 +131,6 @@ def test_fit_tile_crops_larger_images_and_refuses_smaller():
 @needs_results
 def test_sample_download_uploads_back_as_the_same_tile():
     """The page's flow for trying the upload: download the five files of a tile, upload them again."""
-    import zipfile
     ids = C.dataset_ids()
     tile = ids['test'][0]
     with zipfile.ZipFile(io.BytesIO(PL.sample_files(tile))) as zf:

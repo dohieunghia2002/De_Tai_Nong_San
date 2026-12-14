@@ -209,6 +209,70 @@ def tile_decisions(rgb, rows, policy, cell, tau, title):
     return fig
 
 
+def flight_overview(panels):
+    """Every tile of a flight, in the order given, its cells tinted by decision. panels: (tile id, rgb thumbnail,
+    decisions) per tile."""
+    per_row = 4 if len(panels) <= 8 else 8
+    n_rows, side = -(-len(panels) // per_row), 13 / per_row
+    height = (side + 0.28) * n_rows + 0.1
+    fig, axs = plt.subplots(n_rows, per_row, figsize=(13, height), dpi=DPI, squeeze=False)
+    cell = C.PRIMARY['cell_size']
+    for ax in axs.flat:
+        clean(ax)
+        ax.set_visible(False)
+    for ax, (tile, rgb, dec) in zip(axs.flat, panels):
+        ax.set_visible(True)
+        ax.imshow(_tinted(rgb, dec, cell, 0.32), interpolation='bilinear')
+        _cell_marks(ax, dec, None, cell, C.TILE / rgb.shape[0], lw=2.2 if per_row == 4 else 1.6)
+        ax.set_title(tile if len(tile) <= 20 else '…' + tile[-19:], fontsize=10.5 if per_row == 4 else 9, color=INK2,
+                     pad=3)
+    fig.subplots_adjust(left=0.002, right=0.998, top=1 - 0.3 / height, bottom=0.02 / height, wspace=0.03,
+                        hspace=0.28 / side)
+    legend_patches(fig, DECISION_LEGEND, y=0.0, fontsize=11.5)
+    return fig
+
+
+def _label_spot(boxes, cell):
+    """Where a cell's two-line label hides the fewest patches: (y within the cell as a share of its side, vertical
+    alignment). boxes: patch corners (x, y) in pixels inside the cell; the label spans about the middle 60 % of it."""
+    spots = ((0.04, 'top', 0.0, 0.22), (0.96, 'bottom', 0.78, 1.0), (0.5, 'center', 0.39, 0.61))
+
+    def hidden(spot):
+        return sum(0.2 * cell < x + C.PATCH and x < 0.8 * cell and spot[2] * cell < y + C.PATCH and y < spot[3] * cell
+                   for x, y in boxes)
+
+    return min(spots, key=hidden)[:2]  # the first of equals: the top
+
+
+def flight_tile(rgb, cells):
+    """The map of one tile for the field: cells tinted by decision and numbered as in the Excel list, with, on DEFER
+    cells, the patches the inspector should look at first. cells: rows of demo/flight.py run_tile."""
+    cell, per_row = C.PRIMARY['cell_size'], C.TILE // C.PRIMARY['cell_size']
+    dec = cells['decision'].to_numpy()
+    fig, ax = plt.subplots(figsize=(7.6, 8.1), dpi=DPI)
+    ax.imshow(_tinted(rgb, dec, cell, 0.15))  # light: the operator finds the spot by its stones and plants
+    grid_lines(ax, cell, colour='white', lw=0.8)
+    _cell_marks(ax, dec, None, cell, 1, lw=3)
+    for _, r in cells.iterrows():
+        row, col = divmod(int(r['cell']), per_row)
+        boxes = CF.patch_boxes(r) if r['decision'] == C.DEFER else []
+        y, va = _label_spot(boxes, cell)
+        area = C.fixed_half_up(r['weed_cm2'], 1, grouping=True).replace(',', ' ').replace('.', ',')
+        ax.text((col + 0.5) * cell, (row + y) * cell, f'ô {int(r["cell"]) + 1}: {C.DECISION_VI[int(r["decision"])]}\n'
+                f'{area} cm² cỏ dự đoán', ha='center', va=va, fontsize=10, color='white', fontweight='bold',
+                path_effects=HALO, linespacing=1.4, zorder=0.9)  # under the patches: a patch is never hidden by the text
+        CF.draw_patches(ax, [(col * cell + x, row * cell + y0) for x, y0 in boxes], len(boxes), len(boxes),
+                        number=len(boxes) <= CF.NUMBERED)
+    title = f'Ô ảnh {cells["tile"].iloc[0]} (1,5 m × 1,5 m)'
+    if (dec == C.DEFER).any():
+        title += '\nô CHƯA CHẮC: khung trắng là vùng 5 cm cần xem trước'
+    ax.set_title(title, fontsize=12, color=INK2)
+    clean(ax)
+    fig.subplots_adjust(left=0.01, right=0.99, top=0.93, bottom=0.03)
+    legend_patches(fig, DECISION_LEGEND, y=0.025, fontsize=11)
+    return fig
+
+
 def pct(v, digits=1):
     """As ui.pct: halves rounded up (0,195 % -> 0,20 %)."""
     return f'{C.fixed_half_up(100 * v, digits)}%'.replace('.', ',')

@@ -84,6 +84,35 @@ def need_data():
         st.stop()
 
 
+def need_model():
+    """Stop the page with a message when something the model needs is missing: the saved probability maps (the
+    thresholds are calibrated on them) or the authors' checkpoint (taken out of ckpts.zip the first time)."""
+    import pipeline as PL  # loads PyTorch: only on the pages that run the model
+    if C.MAIN_MODEL not in C.available_models():
+        st.error('Thiếu bản đồ xác suất đã lưu của mô hình chính (`results/weeds_authors/dlv3p_msi_3/probs_*.npz`, không có '
+                 'trên GitHub): hai ngưỡng conformal được hiệu chỉnh trên đó. Giải nén gói kết quả Colab vào `results/`.')
+        st.stop()
+    if not PL.CKPT.exists():
+        if PL.CKPT_ZIP.exists():
+            try:
+                with st.spinner('Lấy mô hình dlv3p_msi_3 ra khỏi ckpts.zip (một lần)…'):
+                    PL.extract_checkpoint()
+            except ValueError as e:
+                st.error(str(e))
+                st.stop()
+        else:
+            st.error(f'Chưa có mô hình của tác giả. Tải `ckpts.zip` (887 MB) từ {PL.CKPT_URL} (hoặc từ Google Drive, thư mục '
+                     '`De_Tai_Nong_San/weeds_pilot/authors_ckpts/`) và đặt vào `data/weedsgalore/ckpts/`.')
+            st.stop()
+
+
+@st.cache_resource(show_spinner='Đang nạp mô hình phân vùng…')
+def model():
+    """The authors' model on this machine's CPU, loaded once for every page that runs it."""
+    import pipeline as PL
+    return PL.load_model()
+
+
 def model_picker(key='model', label='Mô hình phân vùng', models=None, help=None):
     models = models or C.available_models()
     if not models:
