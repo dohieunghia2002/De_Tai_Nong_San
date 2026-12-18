@@ -4,7 +4,7 @@
 
 ## 0. Bắt đầu phiên mới: trạng thái và việc cần làm (16/11/2026)
 
-**Mới nhất (15/12/2026): ý 11 ở cuối mục này** (bản Procedia của trợ lý lấy từ chữ ngày 08/12; góp ý "rò rỉ dữ liệu" của thầy; 29/29 tài liệu tham khảo có thật; hiệu chỉnh một chiều trên val cho 48/105 trường hợp vượt 10%; đã chép chữ 09/12 vào file Procedia ở `data/bai_bao_procedia/`, thầy yêu cầu tối đa 10 trang: đạt 10 trang với định dạng của trợ lý thu nhỏ, theo định dạng của template thì 11 trang, chờ người dùng chọn; 16/12 đã thêm các ý quan trọng của góp ý rò rỉ vào bản Procedia, vẫn 10 trang). Ý 10: phần ứng dụng cho đề án (đo thời gian xử lý, trang demo "Xử lý cả đợt bay", quy trình cho người vận hành).
+**Mới nhất (15/12/2026): ý 11 ở cuối mục này** (bản Procedia của trợ lý lấy từ chữ ngày 08/12; góp ý "rò rỉ dữ liệu" của thầy; 29/29 tài liệu tham khảo có thật; hiệu chỉnh một chiều trên val cho 48/105 trường hợp vượt 10%; đã chép chữ 09/12 vào file Procedia ở `data/bai_bao_procedia/`, thầy yêu cầu tối đa 10 trang: đạt 10 trang với định dạng của trợ lý thu nhỏ, theo định dạng của template thì 11 trang, chờ người dùng chọn; 16/12 đã thêm các ý quan trọng của góp ý rò rỉ vào bản Procedia, vẫn 10 trang; 18/12 sửa câu về SEDC sau khi đối chiếu bản Vermeire 2022, vẫn 10 trang). Ý 10: phần ứng dụng cho đề án (đo thời gian xử lý, trang demo "Xử lý cả đợt bay", quy trình cho người vận hành).
 
 **Về bài báo (09/12/2026): đọc ý 9** (trả lời của thầy ngày 02/12, các việc A, C đã làm, bộ dữ liệu thứ hai WeedMap: thiết lập đã khóa, bước (a) chuẩn bị dữ liệu và (b) huấn luyện đã chạy trên Colab, (c) tầng quyết định đã chạy trên máy; bài LNCS: mục 4 viết ngày 04/12, ngày 05/12 cắt còn 15 trang kể cả tài liệu tham khảo, có nháp tóm tắt và kết luận, rồi sửa theo góp ý của thầy ngày 28/11, điền tác giả (chỉ người dùng) và thêm đoạn cấu trúc bài báo, vẫn 15 trang; ngày 06/12 sửa 6 chỗ sau lượt rà soát và xóa comment nội bộ của `main.tex`, vẫn 15 trang; ngày 07/12 đọc lần cuối rồi sửa 6 chỗ và câu Tóm tắt; ngày 08/12 rà mục 3 (sửa 8 chỗ, vẽ lại Hình 1), mục 4 (sửa 7 chỗ) và mục 2 (sửa 8 chỗ); ngày 09/12 rà Tóm tắt, Giới thiệu, Kết luận (sửa 7 chỗ), vẫn 15 trang, bài sẵn sàng gửi thầy; kết quả và việc tiếp theo ở cuối ý 9, mục "Bài LNCS, cập nhật 05/12/2026").
 
@@ -438,6 +438,21 @@
      - Tóm tắt và Kết luận: thêm con số 48/105 khi hiệu chỉnh trên khu ruộng val; công việc tiếp theo thêm "field areas".
      - Không sửa: ý 1 và khuyến nghị 1 (mục 3.1 đã ghi điểm s là "the predicted weed cover", có trích Huang 2018); ý 3a (đã có trong Limitations); không chạy phép chia khối liền trên WeedMap.
      - Kết quả: 10 trang, trang cuối đầy 0,80 (định dạng của trợ lý), không lỗi, không trích dẫn thiếu.
+   - **Thêm ngày 16/12 (người dùng duyệt):**
+     - Mục "Declaration of AI Use" theo ý người dùng: ChatGPT kiểm tra ngữ pháp, Claude Code viết code và vẽ hình. Câu này chưa nêu việc Claude viết nháp và sửa chữ của bài; đã báo người dùng, người dùng quyết.
+     - Khuyến nghị 1 vào mục 4.7: điểm s mới là độ phủ cỏ dự đoán của ô, đại lượng Huang 2018 so với ngưỡng.
+     - Khuyến nghị 2 trên WeedMap, phân tích làm sau: `scripts/weedmap_halves.py` hiệu chỉnh một lần trên một nửa liền của 003 (cột ô ảnh 0–5 và 6–11, cách chia chốt trước khi chạy), đánh giá trên nửa kia, cả hai chiều; kết quả ở `results/weedmap/dlv3p_msi_e100_seed0/halves_one_way.csv`. Script tự kiểm: cách chia bàn cờ ra lại đúng `decision_metrics.csv`. Ở τ = 0,1% hai ngưỡng vẫn là 0, nên quyết định giống hệt kết quả trong bài (ba mức: phun nhầm 3,9% và 8,1%, chưa chắc 63,4% và 62,3%; ngưỡng cố định bỏ sót 20,0% cả hai chiều). Qua 7 mức τ, ba mức vượt 10% ở 0 và 3 mức (phun nhầm 11,6% ở τ = 0,5%, 11,8% ở τ = 1%, bỏ sót 10,7% ở τ = 2%), ngưỡng cố định ở 7 và 7. Bài ghi kết quả này ở mục Limitations.
+     - Kết quả: vẫn 10 trang, trang cuối đầy 0,89.
+     - **Overleaf (project "Huy--conf-procedia"):** thầy sửa trực tiếp hai lần tối 15/12, sau đó sáng 16/12 người dùng dán bản trên máy đè lên. Bản tải về `Huy--conf-procedia (Version 57).zip` (thư mục gốc, không commit) chỉ khác zip gốc của trợ lý ở file `.tex`, đúng 2 chỗ của thầy: Hình 3 rộng 0,8 khổ (đã đưa vào file trên máy, vẫn 10 trang, trang cuối 0,80) và đoạn "Declaration of AI Use" của thầy (không đưa vào: người dùng đã xem đoạn này rồi chọn câu riêng). Bản trước khi gộp: `sao_luu/PROCS-ICCSCI 2024_truoc_gop_overleaf_1612.tex`. Trước khi dán đè lên Overleaf lần sau, xem History xem có ai sửa không (bản miễn phí chỉ giữ lịch sử 24 giờ).
+   - **Sửa câu về SEDC (18/12/2026, người dùng duyệt), sau khi đối chiếu bản Vermeire 2022.**
+     - File `data/bai_bao/nguon/oapdf_vermeire2022explainable.pdf` trước đây thật ra là bản thảo arXiv 2004.07511v1 (16/4/2020), nên các lượt kiểm trước đối chiếu câu về Vermeire với bản thảo. Người dùng đã tải bản 2022 từ Springer (*Pattern Anal. Appl.* 25:315–335). Bản này nay mang tên file cũ, và `pdf_vermeire2022explainable.txt` được trích lại từ nó. Cặp file bản thảo đổi tên thành `oapdf_vermeire2020_ban_thao_arxiv.pdf` và `.txt`, không xóa.
+     - Câu "SEDC finds a small set of image segments whose removal changes the predicted class": đúng với bản 2022 (tr. 319: "an irreducible set of segments that leads to another classification after removal").
+     - Câu "Like SEDC, our explanations remove regions and let the model check the result" chỉ đúng một phần:
+       - SEDC cho mô hình chấm từng tổ hợp vùng ngay trong lúc tìm theo kiểu tốt nhất trước (tr. 319), nên lời giải thích luôn làm đổi lớp và không có bước kiểm tra lại. Bài này ước lượng từ điểm ảnh cỏ, rồi mới cho mô hình chấm lại.
+       - Vùng và cách xóa cũng khác (tr. 323): SEDC dùng siêu điểm ảnh quick shift và làm mờ; bài này dùng ô 20 × 20 điểm ảnh và thay bằng đất trống.
+       - Câu mới: "As in SEDC, the model's own decision on the edited image is the criterion, but SEDC queries the model while searching, whereas we estimate removals from predicted weed pixels, then let the model rescore the three-level decision." Câu đề xuất ban đầu dài hơn một dòng, đẩy đầu mục 3.2 sang trang 4 và làm trang 3 giãn ra, nên đã rút gọn.
+     - Chỉ sửa `data/bai_bao_procedia/PROCS-ICCSCI 2024.tex`. Bản trước khi sửa: `data/bai_bao_procedia/sao_luu/PROCS-ICCSCI 2024_truoc_sua_sedc_1812.tex`. Bản LNCS `main.tex` (dòng 157–160) còn câu cũ; không sửa vì bản đó đã dừng.
+     - Kết quả: vẫn 10 trang, trang cuối đầy 0,80; mọi mục, bảng và hình ở đúng trang như trước khi sửa; không lỗi. Zip cho Overleaf đã được đóng gói lại; nếu đang sửa trên Overleaf thì phải cập nhật câu này ở đó.
 
 **Lưu ý kỹ thuật (16/11):**
 - **Nhãn "cần phun":** mọi chỗ xác định ô có cần phun không phải dùng `decision.needs_spray(w, tau)`. Ở τ = 0 ("có cỏ là phun") nó là `w > 0`; viết `w >= tau` thì ô nào cũng thành cần phun.
@@ -526,7 +541,7 @@ Cách tra: công cụ tìm kiếm web, chủ yếu đọc tóm tắt. **Chưa tr
 
 **Đã có người làm, phải trích dẫn, không được nhận là mới:**
 - **Xóa tập vùng ảnh nhỏ nhất đến khi kết quả đổi.** Câu "bỏ k vùng 5 cm thì ô hết PHUN" của đề tài thuộc họ này:
-  - SEDC: Vermeire và cộng sự, *Pattern Analysis and Applications* 2022, doi:10.1007/s10044-021-01055-y, arXiv:2004.07511. Xóa tập phân đoạn ảnh nhỏ nhất làm đổi lớp dự đoán;
+  - SEDC: Vermeire và cộng sự, *Pattern Analysis and Applications* 2022, doi:10.1007/s10044-021-01055-y, arXiv:2004.07511. Xóa một tập phân đoạn ảnh tối giản làm đổi lớp dự đoán (bỏ bớt phân đoạn nào thì lớp không đổi nữa; không bảo đảm số phân đoạn ít nhất; bản 2022, tr. 319);
   - Fong & Vedaldi, ICCV 2017 ("meaningful perturbation");
   - Dabkowski & Gal, NeurIPS 2017.
 - **Phản thực cho tập dự đoán conformal:** Maalej, Sönströd & Johansson, COPA 2025, PMLR 266:405–424. Dữ liệu bảng, phân loại; tóm tắt không nói đến trạng thái từ chối / chưa quyết.
