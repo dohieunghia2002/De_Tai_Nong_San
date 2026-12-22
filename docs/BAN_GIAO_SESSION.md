@@ -4,7 +4,9 @@
 
 ## 0. Bắt đầu phiên mới: trạng thái và việc cần làm (16/11/2026)
 
-**Mới nhất (15/12/2026): ý 11 ở cuối mục này** (bản Procedia của trợ lý lấy từ chữ ngày 08/12; góp ý "rò rỉ dữ liệu" của thầy; 29/29 tài liệu tham khảo có thật; hiệu chỉnh một chiều trên val cho 48/105 trường hợp vượt 10%; đã chép chữ 09/12 vào file Procedia ở `data/bai_bao_procedia/`, thầy yêu cầu tối đa 10 trang: đạt 10 trang với định dạng của trợ lý thu nhỏ, theo định dạng của template thì 11 trang, chờ người dùng chọn; 16/12 đã thêm các ý quan trọng của góp ý rò rỉ vào bản Procedia, vẫn 10 trang; 18/12 sửa câu về SEDC sau khi đối chiếu bản Vermeire 2022, vẫn 10 trang). Ý 10: phần ứng dụng cho đề án (đo thời gian xử lý, trang demo "Xử lý cả đợt bay", quy trình cho người vận hành).
+**Mới nhất (22/12/2026): ý 12 ở cuối mục này**: bài Procedia được FTNCT-09 nhận, yêu cầu sửa nhỏ, hạn nộp 30/12/2026; thiết lập của hai phân tích mới cho Colab đã khóa.
+
+**Trước đó (15/12/2026): ý 11** (bản Procedia của trợ lý lấy từ chữ ngày 08/12; góp ý "rò rỉ dữ liệu" của thầy; 29/29 tài liệu tham khảo có thật; hiệu chỉnh một chiều trên val cho 48/105 trường hợp vượt 10%; đã chép chữ 09/12 vào file Procedia ở `data/bai_bao_procedia/`, thầy yêu cầu tối đa 10 trang: đạt 10 trang với định dạng của trợ lý thu nhỏ, theo định dạng của template thì 11 trang, chờ người dùng chọn; 16/12 đã thêm các ý quan trọng của góp ý rò rỉ vào bản Procedia, vẫn 10 trang; 18/12 sửa câu về SEDC sau khi đối chiếu bản Vermeire 2022, vẫn 10 trang). Ý 10: phần ứng dụng cho đề án (đo thời gian xử lý, trang demo "Xử lý cả đợt bay", quy trình cho người vận hành).
 
 **Về bài báo (09/12/2026): đọc ý 9** (trả lời của thầy ngày 02/12, các việc A, C đã làm, bộ dữ liệu thứ hai WeedMap: thiết lập đã khóa, bước (a) chuẩn bị dữ liệu và (b) huấn luyện đã chạy trên Colab, (c) tầng quyết định đã chạy trên máy; bài LNCS: mục 4 viết ngày 04/12, ngày 05/12 cắt còn 15 trang kể cả tài liệu tham khảo, có nháp tóm tắt và kết luận, rồi sửa theo góp ý của thầy ngày 28/11, điền tác giả (chỉ người dùng) và thêm đoạn cấu trúc bài báo, vẫn 15 trang; ngày 06/12 sửa 6 chỗ sau lượt rà soát và xóa comment nội bộ của `main.tex`, vẫn 15 trang; ngày 07/12 đọc lần cuối rồi sửa 6 chỗ và câu Tóm tắt; ngày 08/12 rà mục 3 (sửa 8 chỗ, vẽ lại Hình 1), mục 4 (sửa 7 chỗ) và mục 2 (sửa 8 chỗ); ngày 09/12 rà Tóm tắt, Giới thiệu, Kết luận (sửa 7 chỗ), vẫn 15 trang, bài sẵn sàng gửi thầy; kết quả và việc tiếp theo ở cuối ý 9, mục "Bài LNCS, cập nhật 05/12/2026").
 
@@ -453,6 +455,28 @@
        - Câu mới: "As in SEDC, the model's own decision on the edited image is the criterion, but SEDC queries the model while searching, whereas we estimate removals from predicted weed pixels, then let the model rescore the three-level decision." Câu đề xuất ban đầu dài hơn một dòng, đẩy đầu mục 3.2 sang trang 4 và làm trang 3 giãn ra, nên đã rút gọn.
      - Chỉ sửa `data/bai_bao_procedia/PROCS-ICCSCI 2024.tex`. Bản trước khi sửa: `data/bai_bao_procedia/sao_luu/PROCS-ICCSCI 2024_truoc_sua_sedc_1812.tex`. Bản LNCS `main.tex` (dòng 157–160) còn câu cũ; không sửa vì bản đó đã dừng.
      - Kết quả: vẫn 10 trang, trang cuối đầy 0,80; mọi mục, bảng và hình ở đúng trang như trước khi sửa; không lỗi. Zip cho Overleaf đã được đóng gói lại; nếu đang sửa trên Overleaf thì phải cập nhật câu này ở đó.
+
+12. **Sửa bài theo phản biện của FTNCT-09 (22/12/2026).** Bài 1071 (bản Procedia) được nhận, yêu cầu sửa nhỏ. Hội thảo diễn ra 18–20/02/2027, bắt buộc trình bày. Hạn nộp bản cuối, file trả lời phản biện và đăng ký (tác giả nước ngoài) là **30/12/2026**. Ý kiến phản biện người dùng dán vào phiên ngày 22/12: phản biện #1 đề nghị trích 1–2 bài FTNCT ở Procedia CS tập 282; #2 không có nhận xét; #3 có 7 ý, #4 có 6 ý (bản tóm tắt từng ý và cách xử lý dự kiến nằm trong phiên 22/12).
+   - **Người dùng quyết (22/12):** nộp cả PDF và DOCX; cắt về 10 trang theo đúng định dạng của template (không dùng định dạng nén 9,5 pt của trợ lý); chạy trên Colab hai phân tích mà phản biện #4 đề nghị, vì thời gian GPU ngắn.
+   - **Thiết lập của hai phân tích mới, khóa ngày 22/12 trước khi viết code và trước mọi kết quả.** Không chỉnh theo kết quả; bài ghi rõ đây là phân tích thêm khi sửa bài. Kết quả chính đã báo cáo (WeedMap 100 epoch, xóa vùng bằng phổ đất trống) giữ nguyên.
+     - **(a) WeedMap có tập val (phản biện #4, ý 2), module mới `src/weeds/weedmap_val.py`; không sửa `weedmap_train.py`.**
+       - Giữ mọi thiết lập của lần chạy 100 epoch: mô hình, batch 8, Adam lr 0,001 không đổi, seed 0, tăng cường dữ liệu, fp16, 100 epoch.
+       - Chỉ khác ở dữ liệu: huấn luyện trên 000, 001, 002 (373 ô ảnh); tập val là 004 (82 ô ảnh). 004 được chọn vì là ảnh ghép huấn luyện nhỏ nhất (giữ lại 82% số ô ảnh huấn luyện), không dựa trên kết quả nào.
+       - Sau mỗi epoch tính mIoU trên các điểm ảnh hợp lệ của 004, không tăng cường dữ liệu. Mô hình được chọn là epoch có mIoU val cao nhất; bằng nhau thì lấy epoch sớm nhất.
+       - Sau khi huấn luyện xong, đánh giá một lần trên 003 hai mô hình: mô hình được chọn (kết quả chính của phân tích) và mô hình epoch cuối của chính lần chạy này (để tách ảnh hưởng của việc bớt 004 khỏi tập huấn luyện).
+       - Tầng quyết định chạy trên máy bằng `weedmap_decision.py`, không đổi thiết lập.
+       - Báo cáo: epoch được chọn, đường mIoU val theo epoch, mIoU trên 003, các cột của Bảng 3 ở τ = 0,1%, và số mức τ (trong 7 mức) có tỉ lệ vượt 10%, đặt cạnh lần chạy 100 epoch.
+     - **(b) Cách xóa vùng ít làm hỏng ảnh hơn (phản biện #4, ý 5): thêm một tùy chọn vào `explain.py` và `counterfactual_check.py`.** Mặc định vẫn là phổ đất trống, nên kết quả cũ không đổi.
+       - Cách thay: mỗi vùng 20 × 20 điểm ảnh bị xóa nhận nguyên nội dung 5 dải của vùng gần nhất trong cùng ô ảnh mà mô hình (chạy trên ô ảnh chưa sửa) không xếp điểm ảnh nào vào lớp ngô hay cỏ. "Gần nhất" tính theo khoảng cách Euclid giữa hai vị trí trên lưới vùng; bằng nhau thì lấy vùng đứng trước theo thứ tự hàng. Vùng vốn toàn đất thì nhận lại chính nó.
+       - Ô ảnh không có vùng toàn đất nào thì dùng phổ đất trống, và ghi lại số ô ảnh như vậy.
+       - Đường cơ sở của IG và phép bỏ từng dải vẫn dùng phổ đất trống.
+       - Mọi thứ khác giữ như lần chạy đã báo cáo: mô hình `dlv3p_msi_3`; `decisions.csv`, ngưỡng và phổ đất của `results/weeds_xai`; vùng 20 × 20; 5 mức số vùng xóa; seed 0; 10 lần ngẫu nhiên.
+       - Chạy lại phép thử độ trung thực và phép kiểm chứng phản thực với cách thay này, vào thư mục Drive mới.
+       - Báo cáo cạnh kết quả cũ: các cột của Bảng 4 ở cả 5 mức; k đã kiểm chứng (trung vị, tứ phân vị, số ô mong manh k = 1, số ô ước lượng nhanh đúng k và lệch không quá 1 vùng, số ô CHƯA CHẮC thành KHÔNG PHUN khi xóa 1 vùng, số ô PHUN không bao giờ thành KHÔNG PHUN).
+       - Tiêu chí, đặt trước: kết luận của mục 4.6 coi là giữ nguyên nếu ở cả 5 mức, mức giảm trung bình của s xếp đúng thứ tự: vùng nhiều cỏ dự đoán nhất ≥ IG > Grad-CAM > ngẫu nhiên trong ô.
+   - **Thời gian GPU ước tính:**
+     - (a): khoảng 1 giờ. Lần trước 100 epoch mất 48 phút; lần này ít ô ảnh huấn luyện hơn nhưng thêm đánh giá val sau mỗi epoch.
+     - (b): khoảng 30 phút cho phép thử độ trung thực (12.965 ảnh xóa vùng cộng IG của 216 ô) và khoảng 4 phút cho phép kiểm chứng phản thực (lần trước 3,6 phút).
 
 **Lưu ý kỹ thuật (16/11):**
 - **Nhãn "cần phun":** mọi chỗ xác định ô có cần phun không phải dùng `decision.needs_spray(w, tau)`. Ở τ = 0 ("có cỏ là phun") nó là `w > 0`; viết `w >= tau` thì ô nào cũng thành cần phun.
