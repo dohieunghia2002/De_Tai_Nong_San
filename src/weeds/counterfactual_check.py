@@ -34,7 +34,7 @@ from src.weeds.authors import load_checkpoint
 from src.weeds.counterfactual import GSD_CM, PATCH, first_index, ranked_patches, removal_path
 from src.weeds.data import BANDS, load_npz
 from src.weeds.decision import DEFER, NO_SPRAY, SPRAY, decide_conformal
-from src.weeds.explain import autocast, cell_scores, check_grid, occlude, weed_pixels, weed_prob
+from src.weeds.explain import FILLS, autocast, cell_scores, check_grid, occlude, removal_fill, weed_pixels, weed_prob
 
 CHECK_VERSION = 2  # bump when the scan changes: parts of another version are not merged (2: the weed-pixel score)
 
@@ -186,7 +186,8 @@ def run(args, dev):
     # the inputs are part of the settings, so that parts made for other decisions or soil values are never merged
     config = {'version': CHECK_VERSION, 'ckpt': Path(args.ckpt).name, 'cell': args.cell, 'patch': args.patch,
               'extra': args.extra, 'amp': args.amp, 'soil': [float(v) for v in soil['values']],
-              'decisions_sha256': hashlib.sha256(Path(args.decisions).read_bytes()).hexdigest()}
+              'decisions_sha256': hashlib.sha256(Path(args.decisions).read_bytes()).hexdigest(),
+              **({'fill': args.fill} if args.fill != 'bare_soil' else {})}  # the reported run's config has no 'fill'
     cfg = out / 'cfcheck_config.json'
     if cfg.exists() and json.loads(cfg.read_text()) != config:
         raise ValueError(f'{out} holds results made with other settings ({cfg.read_text()}); this run has {config}: '
@@ -216,16 +217,26 @@ def run(args, dev):
             print('time budget reached: rerun to resume', flush=True)
             return
         t1 = time.time()
-        steps, cells, passes = verify_tile(model, tile_tensor(tile), base, todo[todo['tile'] == tile], cell,
+        x = tile_tensor(tile)
+        removed, fallback, fill_passes = base, False, 0
+        if args.fill != 'bare_soil':  # the model's classes on the unedited tile choose the all-soil patches
+            with torch.no_grad(), autocast(x, args.amp):
+                classes = model(x[None]).argmax(1)[0]
+            removed, fallback = removal_fill(x, base, classes, args.patch, args.fill)
+            fill_passes = 1
+        steps, cells, passes = verify_tile(model, x, removed, todo[todo['tile'] == tile], cell,
                                            args.patch, args.batch, args.extra, args.amp)
+        passes += fill_passes
         if dev.type == 'cuda':
             torch.cuda.synchronize()
         sec = time.time() - t1
         done_passes, done_s = done_passes + passes, done_s + sec
         tmp = part.with_suffix('.tmp')
-        tmp.write_text(json.dumps(clean({'steps': steps, 'cells': cells, 'passes': passes, 'seconds': sec})))
+        tmp.write_text(json.dumps(clean({'steps': steps, 'cells': cells, 'passes': passes, 'seconds': sec,
+                                         'fill_fallback': fallback})))
         tmp.replace(part)
-        print(f'{tile}: {len(cells)} cells, {passes} forward passes in {sec:.0f} s', flush=True)
+        print(f'{tile}: {len(cells)} cells, {passes} forward passes in {sec:.0f} s'
+              f'{" (no all-soil patch: bare soil fills the removed patches)" if fallback else ""}', flush=True)
     if args.limit_tiles:
         if done_passes:
             planned = planned_passes(model, {t: tile_tensor(t) for t in all_tiles}, todo, cell, args.patch,
@@ -236,19 +247,22 @@ def run(args, dev):
         return
     if not all((parts / f'{t}.json').exists() for t in all_tiles):
         return
-    steps, cells, passes, seconds = [], [], 0, 0.0
+    steps, cells, passes, seconds, fallback_tiles = [], [], 0, 0.0, []
     for tile in all_tiles:
         d = json.loads((parts / f'{tile}.json').read_text())
         steps += [{'tile': tile, **r} for r in d['steps']]
         cells += [{'tile': tile, **r} for r in d['cells']]
         passes, seconds = passes + d['passes'], seconds + d['seconds']
+        if d.get('fill_fallback'):
+            fallback_tiles.append(tile)
     steps = pd.DataFrame(steps)
     cells = pd.DataFrame(cells).merge(todo[['tile', 'cell', 'date']], on=['tile', 'cell'])
     for col in [c for c in cells if c.startswith('k_') and c.endswith(('_estimate', '_model'))]:
         cells[col] = cells[col].astype(float)  # None (not reached) -> NaN
     steps.to_csv(out / 'cfcheck_steps.csv', index=False)
     cells.to_csv(out / 'cfcheck_cells.csv', index=False)
-    summary = {'config': config, 'soil_baseline': dict(zip(BANDS, soil['values'])),
+    summary = {'config': config, 'soil_baseline': dict(zip(BANDS, soil['values'])), 'fill': args.fill,
+               'tiles_filled_with_bare_soil_instead': fallback_tiles if args.fill != 'bare_soil' else None,
                **summarize_check(cells, steps, cell),
                'forward_passes': passes, 'seconds': seconds, 'seconds_per_cell': seconds / len(cells)}
     (out / 'cfcheck_summary.json').write_text(json.dumps(clean(summary), indent=1))
@@ -266,6 +280,8 @@ def main():
     ap.add_argument('--cell', type=int, default=PRIMARY['cell_size'])
     ap.add_argument('--patch', type=int, default=PATCH)
     ap.add_argument('--extra', type=int, default=2, help='patches scanned past NO_SPRAY and both estimates')
+    ap.add_argument('--fill', choices=FILLS, default='bare_soil',
+                    help='what replaces a removed patch: bare soil (reported) or the nearest all-soil patch of the tile')
     ap.add_argument('--batch', type=int, default=8)
     ap.add_argument('--no-amp', dest='amp', action='store_false', help='float32 throughout (slower, more memory)')
     ap.add_argument('--budget-hours', type=float, default=3.0)

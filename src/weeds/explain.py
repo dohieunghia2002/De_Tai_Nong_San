@@ -21,10 +21,13 @@ gradient of a 40 000-pixel mean underflows to zero.
 Faithfulness (deletion test, Petsiuk et al. 2018, with random controls), for the SPRAY and DEFER cells: the patches
 an explanation ranks highest are replaced by bare soil and s is recomputed; the same number of patches drawn at
 random over the whole tile, and inside the cell, gives the controls. A faithful explanation removes the weed evidence:
-s drops more than under the random controls, and SPRAY decisions flip sooner. Run on Colab GPU:
+s drops more than under the random controls, and SPRAY decisions flip sooner. --fill nearest_soil_patch replaces a
+removed patch with the nearest patch of the same tile that the model sees as all soil (soil_patch_fill) instead of
+the flat bare-soil spectrum: a gentler removal, added for reviewer 4 of FTNCT-09 (protocol of 22/12/2026,
+docs/BAN_GIAO_SESSION.md, section 0, item 12). Run on Colab GPU:
 
   python -m src.weeds.explain --data <dir with weedsgalore_<split>.npz> --ckpt <dlv3p_msi_3.pth> --out <dir>
-                              [--expect <go_no_go.json reported for this model>]
+                              [--expect <go_no_go.json reported for this model>] [--fill nearest_soil_patch]
 
 The decisions are computed once (decisions.csv) and reused by later sessions; per-tile results go to <out>/parts/, so
 an interrupted run resumes, and settings are fixed per output folder (xai_config.json). When every tile is done the
@@ -56,6 +59,9 @@ CONTROLS = ('random_tile', 'random_cell')
 FRACTIONS = (0.005, 0.01, 0.02, 0.05, 0.1)  # share of the tile's patches removed in the deletion test
 MAP_POOL = 4  # attribution maps are stored average-pooled 4 x 4 (600 -> 150 px)
 WEED_RANK = 1024  # predicted_weed ranking: weed pixels x WEED_RANK + P(weed) mass (a 20 px patch has at most 400)
+# what a removed patch is replaced with in the deletion test: bare soil (reported), or the nearest all-soil patch of
+# the tile (added for reviewer 4 of FTNCT-09, protocol of 22/12/2026; IG's baseline and band importance keep bare soil)
+FILLS = ('bare_soil', 'nearest_soil_patch')
 
 
 def autocast(x, amp):
@@ -172,9 +178,43 @@ def random_mask(rng, shape, n, region=None):
 
 
 def occlude(x, base, mask, patch):
-    """x (bands, H, W) with the patches of `mask` (H / patch, W / patch) replaced by the bare-soil values."""
+    """x (bands, H, W) with the patches of `mask` (H / patch, W / patch) replaced by `base`: the bare-soil value per
+    band (bands,), or a fill image (bands, H, W) such as soil_patch_fill gives, whose pixels are taken at the same
+    places."""
     up = mask.to(x.device).repeat_interleave(patch, 0).repeat_interleave(patch, 1)
-    return torch.where(up[None], base.view(-1, 1, 1), x)
+    return torch.where(up[None], base if base.dim() == 3 else base.view(-1, 1, 1), x)
+
+
+def soil_patch_fill(x, classes, patch):
+    """The fill image of the 'nearest_soil_patch' removal (protocol of 22/12/2026, docs/BAN_GIAO_SESSION.md, section
+    0, item 12): every patch of tile x (bands, H, W) takes the five bands of the nearest patch of the same tile in which
+    the model, on the unedited tile, predicts no maize or weed pixel (classes (H, W), 0 = soil); nearest by Euclidean
+    distance between places on the patch grid, ties to the earliest in row-major order. A patch that is all soil takes
+    itself, so removing it changes nothing. None when the tile has no such patch (the caller then uses bare soil)."""
+    bands, h, w = x.shape
+    gh, gw = h // patch, w // patch
+    soil = (classes.reshape(gh, patch, gw, patch) == 0).all(dim=3).all(dim=1).flatten().cpu().numpy()
+    src = np.flatnonzero(soil)
+    if len(src) == 0:
+        return None
+    r, c = np.divmod(np.arange(gh * gw), gw)
+    sr, sc = np.divmod(src, gw)
+    nearest = src[((r[:, None] - sr[None]) ** 2 + (c[:, None] - sc[None]) ** 2).argmin(axis=1)]  # first minimum
+    tiles = x.reshape(bands, gh, patch, gw, patch).permute(1, 3, 0, 2, 4).reshape(gh * gw, bands, patch, patch)
+    filled = tiles[torch.from_numpy(nearest).to(x.device)]
+    return filled.reshape(gh, gw, bands, patch, patch).permute(2, 0, 3, 1, 4).reshape(bands, h, w)
+
+
+def removal_fill(x, base, classes, patch, fill):
+    """What a removed patch is replaced with: the bare-soil values `base` ('bare_soil', the reported test), or the
+    image of soil_patch_fill ('nearest_soil_patch'; bare soil if the tile has no all-soil patch). Also returns whether
+    that fallback was needed."""
+    if fill not in FILLS:
+        raise ValueError(f'unknown fill {fill!r}: one of {FILLS}')
+    if fill == 'bare_soil':
+        return base, False
+    img = soil_patch_fill(x, classes, patch)
+    return (base, True) if img is None else (img, False)
 
 
 def cell_region(shape, rc, cell, patch):
@@ -225,10 +265,13 @@ def band_ablation(model, x, base, cell, amp=True):
     return s0[None] - cell_scores(model, xb, cell, amp)
 
 
-def explain_tile(model, x, base, cells, cell, patch, rng, steps=32, draws=10, ig_batch=4, batch=8, amp=True):
+def explain_tile(model, x, base, cells, cell, patch, rng, steps=32, draws=10, ig_batch=4, batch=8, amp=True,
+                 fill='bare_soil'):
     """Explanations for the cells of one tile. x: tile (bands, H, W) in [0, 1] on the model's device; cells: rows of
-    the decision table for this tile (columns cell, decision). Returns one row per cell, the deletion rows of the
-    SPRAY and DEFER cells, maps {name: (n_cells, H / 4, W / 4)} in float32, and the time spent."""
+    the decision table for this tile (columns cell, decision); fill: what the deletion test puts in a removed patch
+    (FILLS; IG's baseline and band importance always use bare soil). Returns one row per cell, the deletion rows of
+    the SPRAY and DEFER cells, maps {name: (n_cells, H / 4, W / 4)} in float32, and the time spent (with
+    'fill_fallback': bare soil had to replace the nearest soil patch)."""
     check_grid(x.shape[1], x.shape[2], cell, patch)
     t0 = time.time()
     n_cols = x.shape[2] // cell
@@ -236,6 +279,7 @@ def explain_tile(model, x, base, cells, cell, patch, rng, steps=32, draws=10, ig
         with autocast(x, amp):
             logits = model(x[None])
         pred, weed = weed_prob(logits)[0], weed_pixels(logits)[0]
+        removed, fallback = removal_fill(x, base, logits.argmax(1)[0], patch, fill)
         s_model = cell_fractions(weed[None], cell)[0]  # the decision score, rescored here
         p_model = F.avg_pool2d(pred[None, None], cell)[0, 0]  # what the gradient methods explain
     ablation = band_ablation(model, x, base, cell, amp)
@@ -258,9 +302,11 @@ def explain_tile(model, x, base, cells, cell, patch, rng, steps=32, draws=10, ig
             own = (weed.double() * WEED_RANK + pred.double()) * in_cell  # weed pixels first, then P(weed) mass
             tested[k] = (rc, {'integrated_gradients': ig_map, 'grad_cam': cam, 'predicted_weed': own})
     t1 = time.time()
-    dels = deletion_tile(model, x, base, tested, cell, patch, rng, draws=draws, batch=batch, amp=amp) if tested else []
+    dels = deletion_tile(model, x, removed, tested, cell, patch, rng, draws=draws, batch=batch, amp=amp) if tested \
+        else []
     maps = {'integrated_gradients': np.stack(ig_maps), 'grad_cam': np.stack(cam_maps)}
-    return cell_rows, dels, maps, {'explain_s': t1 - t0, 'deletion_s': time.time() - t1, 'tested': len(tested)}
+    return cell_rows, dels, maps, {'explain_s': t1 - t0, 'deletion_s': time.time() - t1, 'tested': len(tested),
+                                   'fill_fallback': fallback}
 
 
 def decisions_for_test(model, test, dev):
@@ -323,7 +369,8 @@ def run(args, dev):
     parts.mkdir(parents=True, exist_ok=True)
     # the primary setting too (tau, ...): its decisions fix which cells are explained, so a folder never mixes two
     config = {'version': XAI_VERSION, 'ckpt': Path(args.ckpt).name,
-              **{k: getattr(args, k) for k in ('steps', 'patch', 'draws', 'seed', 'amp')}, 'primary': PRIMARY}
+              **{k: getattr(args, k) for k in ('steps', 'patch', 'draws', 'seed', 'amp')}, 'primary': PRIMARY,
+              **({'fill': args.fill} if args.fill != 'bare_soil' else {})}  # the reported runs' config has no 'fill'
     if (out / 'xai_config.json').exists() and json.loads((out / 'xai_config.json').read_text()) != config:
         raise ValueError(f'{out} holds results made with other settings ({(out / "xai_config.json").read_text()}); '
                          f'this run has {config}: use a new output folder')
@@ -374,11 +421,15 @@ def run(args, dev):
         tile_cells = cells[cells['tile'] == tile]
         rows, dels, maps, timing = explain_tile(model, x, base, tile_cells, PRIMARY['cell_size'], args.patch,
                                                 np.random.default_rng([args.seed, k]), args.steps, args.draws,
-                                                args.ig_batch, args.batch, args.amp)
+                                                args.ig_batch, args.batch, args.amp, args.fill)
         for r, (_, c) in zip(rows, tile_cells.iterrows()):
             r['decision'] = int(c['decision'])  # kept with the part, checked when merging
         tmp = parts / f'{tile}.tmp.npz'
-        np.savez_compressed(tmp, cells=json.dumps(rows), deletion=json.dumps(dels), **maps)
+        np.savez_compressed(tmp, cells=json.dumps(rows), deletion=json.dumps(dels), **maps,
+                            fill_fallback=np.array(timing['fill_fallback']))
+        if timing['fill_fallback']:
+            print(f'{tile}: no patch of the tile is all soil for the model: bare soil fills its removed patches',
+                  flush=True)
         tmp.replace(part)
         err = max(abs(r['ig_sum'] - r['ig_gap']) for r in rows)
         print(f'{tile}: {len(rows)} cells ({timing["tested"]} tested) in {timing["explain_s"]:.0f} s + deletion '
@@ -391,12 +442,15 @@ def run(args, dev):
                   'cells)', flush=True)
 
     cell_rows, del_rows, maps = [], [], {m: [] for m in ('integrated_gradients', 'grad_cam')}
+    fallback_tiles = []
     for tile in tiles:
         with np.load(parts / f'{tile}.npz') as p:
             cell_rows += [{'tile': tile, **r} for r in json.loads(str(p['cells']))]
             del_rows += [{'tile': tile, **r} for r in json.loads(str(p['deletion']))]
             for m in maps:
                 maps[m].append(p[m])
+            if 'fill_fallback' in p and bool(p['fill_fallback']):
+                fallback_tiles.append(tile)
     merged = pd.DataFrame(cell_rows).rename(columns={'decision': 'decision_part'})
     xai = cells.merge(merged, on=['tile', 'cell'])
     if (xai['decision'] != xai['decision_part']).any():
@@ -416,6 +470,8 @@ def run(args, dev):
                'rescored_decision_differs': int((rescored != xai['decision']).sum()),
                'score_check_max_abs_diff': float((xai['s_model'] - xai['s']).abs().max()),
                'soil_baseline': dict(zip(BANDS, soil.tolist())),
+               'fill': args.fill, 'tiles_filled_with_bare_soil_instead': fallback_tiles if args.fill != 'bare_soil'
+               else None,
                'ig_completeness_abs_error': {'median': float(err.median()), 'max': float(err.max())},
                'ig_completeness_rel_error_median': float((err / xai['ig_gap'].abs().clip(lower=1e-6)).median()),
                'faithfulness': faithfulness(deletion, xai)}
@@ -436,6 +492,8 @@ def main():
     ap.add_argument('--ig-batch', type=int, default=4)
     ap.add_argument('--batch', type=int, default=8)
     ap.add_argument('--seed', type=int, default=0)
+    ap.add_argument('--fill', choices=FILLS, default='bare_soil',
+                    help='deletion test: what replaces a removed patch (IG baseline and band importance: bare soil)')
     ap.add_argument('--no-amp', dest='amp', action='store_false', help='float32 throughout (slower, more memory)')
     ap.add_argument('--budget-hours', type=float, default=3.0)
     ap.add_argument('--limit-tiles', type=int, default=0, help='explain only the first N tiles (smoke test)')

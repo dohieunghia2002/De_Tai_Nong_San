@@ -3,6 +3,7 @@ seconds): 004 is held out of training and used only to select the epoch (highest
 ties), the selected weights are those of that epoch even across a resumed session, and the test stage evaluates both
 the selected and the final-epoch model on 003 only once training has finished; a smoke test never touches 003."""
 import json
+import random
 
 import numpy as np
 import pytest
@@ -94,6 +95,27 @@ def test_validation_selects_the_earliest_best_epoch_across_a_resumed_session(tmp
     (out / 'train_done.json').write_text(json.dumps({**done, 'epochs': 4}))  # not the final epoch: refused
     with pytest.raises(RuntimeError):
         WV.test(make_args(tmp_path / 'data', out, stage='test'), CPU)
+
+
+def test_training_is_the_frozen_protocol_plus_a_validation(tmp_path, monkeypatch):
+    """Given the same training orthomosaics, WV.train updates the weights exactly as WT.train, the code of the
+    reported 100-epoch run: the validation after each epoch draws no random number and changes nothing in training.
+    So the only differences of this analysis are the ones of its protocol (004 held out, the epoch selected)."""
+    write_data(tmp_path / 'data', TRAIN_BLOCKS)
+    monkeypatch.setattr(WV, 'FIT_MAPS', WT.TRAIN_MAPS)  # 000, 001, 002 and 004, as the reported run
+
+    def train(f, out):
+        random.seed(0)
+        np.random.seed(0)
+        torch.manual_seed(0)
+        f(make_args(tmp_path / 'data', out, epochs=2), CPU)
+        return torch.load(out / 'last.pt', weights_only=False)
+
+    a, b = train(WT.train, tmp_path / 'reported'), train(WV.train, tmp_path / 'with_validation')
+    assert same_weights(a['model'], b['model'])
+    keys = ['train_loss', 'train_miou_running', 'train_weed_running']
+    assert [[h[k] for k in keys] for h in a['history']] == [[h[k] for k in keys] for h in b['history']]
+    assert all('val_miou' in h for h in b['history'])
 
 
 def test_smoke_test_never_runs_a_model_on_the_test_orthomosaic(tmp_path, monkeypatch):

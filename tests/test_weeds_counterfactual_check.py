@@ -187,7 +187,7 @@ def test_run_resumes_and_merges(tmp_path, monkeypatch):
     def args(out, **kw):
         a = dict(data=str(data), ckpt='fake.pth', decisions=str(tmp_path / 'decisions.csv'),
                  soil=str(tmp_path / 'soil.json'), out=str(out), cell=CELL, patch=PATCH, extra=2, batch=2, amp=False,
-                 budget_hours=1.0, limit_tiles=0)
+                 budget_hours=1.0, limit_tiles=0, fill='bare_soil')
         return argparse.Namespace(**{**a, **kw})
 
     C.run(args(tmp_path / 'smoke', limit_tiles=1), torch.device('cpu'))  # one tile, then the estimate only
@@ -209,6 +209,20 @@ def test_run_resumes_and_merges(tmp_path, monkeypatch):
     before = {p.name: p.stat().st_mtime_ns for p in (out / 'parts').iterdir()}
     C.run(args(out), torch.device('cpu'))
     assert {p.name: p.stat().st_mtime_ns for p in (out / 'parts').iterdir()} == before
+    assert 'fill' not in json.loads((out / 'cfcheck_config.json').read_text())  # as the reported run's config
+    assert summary['fill'] == 'bare_soil' and summary['tiles_filled_with_bare_soil_instead'] is None
+    # the nearest all-soil patch: here soil is exactly the bare-soil values, so the scan scores the same images; the
+    # fill costs one forward pass per tile (the model's classes on the unedited tile)
+    near = tmp_path / 'near'
+    C.run(args(near, fill='nearest_soil_patch'), torch.device('cpu'))
+    s2 = json.loads((near / 'cfcheck_summary.json').read_text())
+    assert s2['fill'] == 'nearest_soil_patch' and s2['tiles_filled_with_bare_soil_instead'] == []
+    assert s2['config']['fill'] == 'nearest_soil_patch' and s2['forward_passes'] == summary['forward_passes'] + 2
+    st1, st2 = pd.read_csv(out / 'cfcheck_steps.csv'), pd.read_csv(near / 'cfcheck_steps.csv')
+    assert st1[['tile', 'cell', 'k']].equals(st2[['tile', 'cell', 'k']])
+    assert (st1['s_model'] - st2['s_model']).abs().max() == 0
+    with pytest.raises(ValueError):  # another fill in the same folder is refused
+        C.run(args(out, fill='nearest_soil_patch'), torch.device('cpu'))
     with pytest.raises(ValueError):
         C.run(args(out, extra=3), torch.device('cpu'))
     decisions.assign(lam_hi=2e-6).to_csv(tmp_path / 'decisions.csv', index=False)  # other decisions, same folder

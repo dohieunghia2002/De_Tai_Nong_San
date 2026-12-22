@@ -7,6 +7,7 @@ to GitHub. Rerun after any change in src/weeds:  python scripts/make_weeds_noteb
   notebooks/colab_weeds_runs_rescore.ipynb  their decisions again with the current cell score (CPU, no model run)
   notebooks/colab_weeds_xai.ipynb      explanations of the spraying decisions and their faithfulness (src/weeds/explain.py)
   notebooks/colab_weeds_cfcheck.ipynb  model check of the counterfactual explanations (src/weeds/counterfactual_check.py)
+  notebooks/colab_weeds_fill.ipynb     the deletion test and the counterfactual check with the nearest-soil-patch removal
   notebooks/colab_weedmap_data.ipynb   WeedMap, the second dataset: download and prepare the RedEdge tiles (CPU)
   notebooks/colab_weedmap_train.ipynb  WeedMap: data checks, training on 000-002 and 004, test probabilities of 003
   notebooks/colab_weedmap_val.ipynb    WeedMap with 004 as validation set to select the epoch (src/weeds/weedmap_val.py)
@@ -954,6 +955,187 @@ md(f'''
 ''')
 
 write_notebook('colab_weeds_cfcheck.ipynb')
+
+# ---------------------------------------------------------------------------------------------------------------------
+# The deletion test and the counterfactual check again with a gentler removal (--fill nearest_soil_patch), asked by
+# reviewer 4 of FTNCT-09; protocol frozen on 22/12/2026 (docs/BAN_GIAO_SESSION.md, section 0, item 12). Same model,
+# decisions, thresholds and bare-soil values as results/weeds_xai (CF_INPUTS), new Drive folders.
+FILL = 'nearest_soil_patch'
+md(f'''
+# Phép xóa vùng ít làm hỏng ảnh hơn: chạy lại phép thử độ trung thực và kiểm chứng phản thực (theo phản biện #4 của FTNCT-09)
+
+Phản biện #4 lo rằng thay vùng bị xóa bằng **một phổ đất không đổi** tạo ra hình ảnh không có ngoài thực tế, và hỏi các kết luận có còn đúng với cách thay nhẹ hơn không. Notebook này chạy phân tích thêm khi sửa bài. Thiết lập đã khóa ngày 22/12/2026, trước khi viết code và trước mọi kết quả (`docs/BAN_GIAO_SESSION.md`, mục 0, ý 12). Kết quả đã báo cáo giữ nguyên.
+
+**Cách thay mới (`--fill {FILL}`):** mỗi vùng 5 cm × 5 cm bị xóa nhận nguyên nội dung 5 dải của **vùng gần nhất trong cùng ô ảnh mà mô hình không thấy ngô hay cỏ** (đất thật: có vân, bóng, nhiễu như ảnh thật). Vùng vốn toàn đất thì giữ nguyên. Ảnh "đất trống" làm đường cơ sở của IG và phép bỏ từng dải vẫn giữ như cũ.
+
+Mọi thứ khác giống các lần chạy đã báo cáo: mô hình công bố của tác giả (`dlv3p_msi_3`), đúng {N_CHECKED} PHUN và CHƯA CHẮC, quyết định, ngưỡng và phổ đất của `results/weeds_xai` (nhúng sẵn trong notebook), cùng seed và số lần ngẫu nhiên. Notebook chạy hai phần:
+1. **Phép thử độ trung thực** (`src.weeds.explain`, mục 6): xóa các vùng mà IG, Grad-CAM, điểm ảnh cỏ của mô hình xếp cao nhất, so với xóa ngẫu nhiên. Ước tính khoảng 30 phút.
+2. **Kiểm chứng phản thực** (`src.weeds.counterfactual_check`, mục 7): bỏ lần lượt 1, 2, 3, ... vùng nhiều cỏ nhất của ô rồi cho mô hình chấm lại. Ước tính khoảng 4 phút.
+
+Kết quả ghi vào hai thư mục mới trên Drive: `De_Tai_Nong_San/weeds_pilot/xai_authors_msi3_{TAU_TAG}_soilpatch` và `.../cfcheck_authors_msi3_{TAU_TAG}_soilpatch`. Kết quả lưu theo từng ô ảnh, nên nếu bị ngắt thì Run all lại sẽ chạy tiếp.
+
+**Cách chạy:** *Runtime → Change runtime type → T4 GPU*, rồi *Runtime → Run all*. Ở mục 1, Colab hỏi quyền truy cập Google Drive: bấm đồng ý. Notebook dùng lại dữ liệu gọn, file zip của bộ dữ liệu và `ckpts.zip` đã có trên Drive từ các notebook trước; nếu chưa có thì tự tải. Mục 9 tạo `ket_qua_weeds_fill_{TAU_TAG}.zip` khi cả hai phần đã chạy xong. Nếu một bước bị lỗi, "Run all" sẽ dừng ở bước đó: gửi thông báo lỗi cho Claude.
+''')
+
+md('## 1. Kết nối Drive và ghi mã nguồn (chạy ở **mọi** phiên)')
+code(setup_code(f'''
+RUN = BASE / 'xai_authors_msi3_{TAU_TAG}_soilpatch'  # deletion test with the nearest all-soil patch
+RUN_CF = BASE / 'cfcheck_authors_msi3_{TAU_TAG}_soilpatch'  # counterfactual check with the same removal
+RUN_CF.mkdir(parents=True, exist_ok=True)
+RESULTS = Path('results/weeds_xai_soilpatch')  # folders inside the downloaded zip
+RESULTS_CF = Path('results/weeds_cfcheck_soilpatch')
+CKPT_ZIP = BASE / 'authors_ckpts' / 'ckpts.zip'  # shared with colab_weeds_authors.ipynb, _xai and _cfcheck
+FILL = {FILL!r}
+''', "print('Thư mục kết quả:', RUN, '|', RUN_CF)"))
+
+md('## 2. Phần A: tải và chuẩn bị dữ liệu (bỏ qua nếu đã có)')
+code(DATA_CODE)
+
+md('## 3. Phần A: tải mô hình của tác giả lên Drive (887 MB, bỏ qua nếu đã có)')
+code('''
+from src.weeds.authors import CKPT_URL, CKPT_ZIP_BYTES
+
+CKPT_ZIP.parent.mkdir(parents=True, exist_ok=True)
+if not CKPT_ZIP.exists() or CKPT_ZIP.stat().st_size != CKPT_ZIP_BYTES:
+    subprocess.run(['curl', '-L', '--retry', '3', '-o', str(CKPT_ZIP), CKPT_URL], check=True)
+assert CKPT_ZIP.stat().st_size == CKPT_ZIP_BYTES, f'Kích thước ckpts.zip không đúng: {CKPT_ZIP.stat().st_size}'
+print('ckpts.zip đã có trên Drive:', CKPT_ZIP)
+''')
+
+md('''
+## 4. Phần B: kiểm tra GPU, chép dữ liệu, mô hình và các quyết định đã phân tích về máy Colab
+
+Trước mục này: *Runtime → Change runtime type → T4 GPU*, rồi chạy lại mục 1. Quyết định, ngưỡng và phổ đất của `results/weeds_xai` được chép vào thư mục kết quả, để phép thử độ trung thực giải thích đúng các quyết định đó (không tính lại).
+''')
+code(gpu_code(('test',)))
+code(f'''
+import time, zipfile
+CKPT = Path('/content/ckpts/dlv3p_msi_3.pth')
+CKPT.parent.mkdir(exist_ok=True)
+with zipfile.ZipFile(CKPT_ZIP) as z:
+    member = 'ckpts/dlv3p_msi_3.pth'
+    if not CKPT.exists() or CKPT.stat().st_size != z.getinfo(member).file_size:
+        tmp = CKPT.with_suffix('.tmp')
+        tmp.write_bytes(z.read(member))
+        tmp.replace(CKPT)
+# the decisions, thresholds and bare-soil values of results/weeds_xai, embedded when this notebook was generated
+CF_INPUTS = {CF_INPUTS!r}
+assert all(CF_INPUTS.values()), ('Notebook được sinh khi results/weeds_xai chưa có kết quả XAI của thiết lập chính '
+                                 'hiện tại: nhờ Claude sinh lại notebook này.')
+INPUTS = Path('/content/fill_inputs')
+INPUTS.mkdir(exist_ok=True)
+for name, text in CF_INPUTS.items():
+    (INPUTS / name).write_text(text)
+
+def seed_folder(folder):
+    """The XAI run explains the decisions of results/weeds_xai: give the folder its decisions and soil values."""
+    folder.mkdir(parents=True, exist_ok=True)
+    for name, text in CF_INPUTS.items():
+        if not (folder / name).exists():
+            (folder / name).write_text(text)
+        assert (folder / name).read_text() == text, f'{{folder / name}} khác bản đã phân tích: dùng thư mục mới.'
+
+seed_folder(RUN)
+CF_ARGS = ['--ckpt', CKPT, '--decisions', INPUTS / 'decisions.csv', '--soil', INPUTS / 'soil_baseline.json',
+           '--fill', FILL]
+# the session clock counts from the start of this Colab VM, so running the notebook again on it does not reset it
+T0 = time.time() - float(Path('/proc/uptime').read_text().split()[0])
+SESSION_HOURS = 3.5
+print(CKPT, f'{{CKPT.stat().st_size / 1e6:.0f}} MB | máy Colab đã chạy {{(time.time() - T0) / 3600:.2f}} giờ')
+''')
+
+md('''
+## 5. Chạy thử cả hai phần trên 1 ô ảnh (vài phút, chỉ ở phiên đầu)
+
+Bắt lỗi và đo thời gian. Hai dòng `estimated full run` cho thời gian ước tính của mục 6 và mục 7. Nếu báo lỗi hết bộ nhớ (out of memory), dừng lại và báo cho Claude.
+''')
+code('''
+if (RUN / 'parts').exists() and any((RUN / 'parts').iterdir()):
+    print('Đã có kết quả từ phiên trước: bỏ qua chạy thử.')
+else:
+    for d in ('/content/xai_fill_smoke', '/content/cf_fill_smoke'):
+        shutil.rmtree(d, ignore_errors=True)
+    seed_folder(Path('/content/xai_fill_smoke'))
+    run('src.weeds.explain', '--data', DATA, '--ckpt', CKPT, '--out', '/content/xai_fill_smoke', '--fill', FILL,
+        '--limit-tiles', 1)
+    run('src.weeds.counterfactual_check', '--data', DATA, *CF_ARGS, '--out', '/content/cf_fill_smoke',
+        '--limit-tiles', 1)
+''')
+
+md('## 6. Phép thử độ trung thực với cách thay mới (khoảng 30 phút, chạy tiếp được nếu bị ngắt)')
+code('''
+left = SESSION_HOURS - (time.time() - T0) / 3600
+if (RUN / 'xai_summary.json').exists():
+    print('Đã xong từ phiên trước.')
+elif left < 0.3:
+    print(f'Phiên này gần hết giờ (còn {left:.2f} giờ): mở phiên mới rồi Run all lại.')
+else:
+    run('src.weeds.explain', '--data', DATA, '--ckpt', CKPT, '--out', RUN, '--fill', FILL, '--budget-hours',
+        f'{left - 0.25:.2f}')
+if not (RUN / 'xai_summary.json').exists():
+    print('Chưa xong: ở phiên sau Run all lại, các ô ảnh đã xong được giữ lại.')
+''')
+
+md(f'## 7. Kiểm chứng phản thực với cách thay mới ({N_CHECKED} PHUN và CHƯA CHẮC, khoảng 4 phút)')
+code('''
+left = SESSION_HOURS - (time.time() - T0) / 3600
+if (RUN_CF / 'cfcheck_summary.json').exists():
+    print('Đã xong từ phiên trước.')
+elif left < 0.2:
+    print(f'Phiên này gần hết giờ (còn {left:.2f} giờ): mở phiên mới rồi Run all lại.')
+else:
+    run('src.weeds.counterfactual_check', '--data', DATA, *CF_ARGS, '--out', RUN_CF, '--budget-hours',
+        f'{left - 0.15:.2f}')
+if not (RUN_CF / 'cfcheck_summary.json').exists():
+    print('Chưa xong: ở phiên sau Run all lại, các ô ảnh đã xong được giữ lại.')
+''')
+
+md('''
+## 8. Kết quả
+
+Phép thử độ trung thực: `mean_rel_drop` là s giảm trung bình bao nhiêu phần khi xóa các vùng được xếp cao nhất; `beats_random_*` là tỉ lệ ô mà lời giải thích làm s giảm nhiều hơn đối chứng ngẫu nhiên. Kiểm chứng phản thực: `k_not_spray` là bỏ đến vùng thứ mấy thì ô hết PHUN. Dòng `tiles_filled_with_bare_soil_instead` liệt kê các ô ảnh không có vùng toàn đất nào (khi đó dùng phổ đất cũ); nên là danh sách rỗng. Claude so các số này với kết quả đã báo cáo khi nhận gói kết quả.
+''')
+code('''
+import pandas as pd
+if (RUN / 'xai_summary.json').exists():
+    s = json.loads((RUN / 'xai_summary.json').read_text())
+    print('Quyết định:', s['decisions'], '| ô đổi quyết định khi chấm lại:', s['rescored_decision_differs'],
+          '| tiles_filled_with_bare_soil_instead:', s['tiles_filled_with_bare_soil_instead'])
+    rows = [{'method': m, 'fraction': float(f), **v} for m, by_f in s['faithfulness'].items() for f, v in by_f.items()]
+    print(pd.DataFrame(rows).round(3).to_string(index=False))
+if (RUN_CF / 'cfcheck_summary.json').exists():
+    s = json.loads((RUN_CF / 'cfcheck_summary.json').read_text())
+    print('tiles_filled_with_bare_soil_instead:', s['tiles_filled_with_bare_soil_instead'])
+    for key in ('rescored_decision_differs', 'k_not_spray', 'k_not_spray_fragile', 'k_no_spray', 'reverts_to_spray',
+                'curve', 'forward_passes', 'seconds_per_cell'):
+        print(key, json.dumps(s[key], ensure_ascii=False))
+''')
+
+md('## 9. Đóng gói kết quả (chỉ khi cả hai phần đã chạy xong)')
+code(f'''
+ZIP_OUT = BASE / 'ket_qua_weeds_fill_{TAU_TAG}.zip'
+if (RUN / 'xai_summary.json').exists() and (RUN_CF / 'cfcheck_summary.json').exists():
+    with zipfile.ZipFile(ZIP_OUT, 'w', zipfile.ZIP_DEFLATED) as z:
+        for folder, rel, kinds in ((RUN, RESULTS, ('.json', '.csv', '.npz')), (RUN_CF, RESULTS_CF, ('.json', '.csv'))):
+            for f in sorted(folder.glob('*')):
+                if f.suffix in kinds:
+                    z.write(f, rel / f.name)
+    print('Đã tạo', ZIP_OUT, f'({{ZIP_OUT.stat().st_size / 1e6:.1f}} MB)')
+else:
+    print('Chưa chạy xong cả hai phần nên chưa đóng gói: ở phiên sau Run all lại.')
+''')
+
+md('## 10. Ghi hết dữ liệu lên Drive (chờ dòng "Đã ghi hết" rồi mới đóng phiên)')
+code('''
+drive.flush_and_unmount()
+print('Đã ghi hết dữ liệu lên Drive. Có thể đóng phiên Colab.')
+''')
+
+md(f'''
+**Bước tiếp theo:** tải `ket_qua_weeds_fill_{TAU_TAG}.zip` (trong `MyDrive/De_Tai_Nong_San/weeds_pilot/`) về thư mục gốc của repo rồi nhờ Claude giải nén (vào `results/weeds_xai_soilpatch/` và `results/weeds_cfcheck_soilpatch/`) và so với kết quả đã báo cáo.
+''')
+
+write_notebook('colab_weeds_fill.ipynb')
 
 # ---------------------------------------------------------------------------------------------------------------------
 # WeedMap, the second dataset (src/weeds/weedmap.py): download and prepare the RedEdge tiles on a CPU runtime. Only the

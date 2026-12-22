@@ -456,7 +456,7 @@
      - Chỉ sửa `data/bai_bao_procedia/PROCS-ICCSCI 2024.tex`. Bản trước khi sửa: `data/bai_bao_procedia/sao_luu/PROCS-ICCSCI 2024_truoc_sua_sedc_1812.tex`. Bản LNCS `main.tex` (dòng 157–160) còn câu cũ; không sửa vì bản đó đã dừng.
      - Kết quả: vẫn 10 trang, trang cuối đầy 0,80; mọi mục, bảng và hình ở đúng trang như trước khi sửa; không lỗi. Zip cho Overleaf đã được đóng gói lại; nếu đang sửa trên Overleaf thì phải cập nhật câu này ở đó.
 
-12. **Sửa bài theo phản biện của FTNCT-09 (22/12/2026).** Bài 1071 (bản Procedia) được nhận, yêu cầu sửa nhỏ. Hội thảo diễn ra 18–20/02/2027, bắt buộc trình bày. Hạn nộp bản cuối, file trả lời phản biện và đăng ký (tác giả nước ngoài) là **30/12/2026**. Ý kiến phản biện người dùng dán vào phiên ngày 22/12: phản biện #1 đề nghị trích 1–2 bài FTNCT ở Procedia CS tập 282; #2 không có nhận xét; #3 có 7 ý, #4 có 6 ý (bản tóm tắt từng ý và cách xử lý dự kiến nằm trong phiên 22/12).
+12. **Sửa bài theo phản biện của FTNCT-09 (22/12/2026).** Bài 1071 (bản Procedia) được nhận, yêu cầu sửa nhỏ. Hội thảo diễn ra 18–20/02/2027, bắt buộc trình bày. Hạn nộp bản cuối, file trả lời phản biện và đăng ký (tác giả nước ngoài) là **30/12/2026**. Ý kiến phản biện người dùng dán vào phiên ngày 22/12: phản biện #1 đề nghị trích 1–2 bài FTNCT ở Procedia CS tập 282; #2 không có nhận xét; #3 có 7 ý, #4 có 6 ý. **Nguyên văn thư báo, ý kiến phản biện, cách xử lý dự kiến cho từng ý và thứ tự việc tiếp theo nằm ở `data/bai_bao_procedia/phan_bien_ftnct09.md`** (không commit, vì repo công khai). Phiên mới đọc file đó trước.
    - **Người dùng quyết (22/12):** nộp cả PDF và DOCX; cắt về 10 trang theo đúng định dạng của template (không dùng định dạng nén 9,5 pt của trợ lý); chạy trên Colab hai phân tích mà phản biện #4 đề nghị, vì thời gian GPU ngắn.
    - **Thiết lập của hai phân tích mới, khóa ngày 22/12 trước khi viết code và trước mọi kết quả.** Không chỉnh theo kết quả; bài ghi rõ đây là phân tích thêm khi sửa bài. Kết quả chính đã báo cáo (WeedMap 100 epoch, xóa vùng bằng phổ đất trống) giữ nguyên.
      - **(a) WeedMap có tập val (phản biện #4, ý 2), module mới `src/weeds/weedmap_val.py`; không sửa `weedmap_train.py`.**
@@ -477,6 +477,21 @@
    - **Thời gian GPU ước tính:**
      - (a): khoảng 1 giờ. Lần trước 100 epoch mất 48 phút; lần này ít ô ảnh huấn luyện hơn nhưng thêm đánh giá val sau mỗi epoch.
      - (b): khoảng 30 phút cho phép thử độ trung thực (12.965 ảnh xóa vùng cộng IG của 216 ô) và khoảng 4 phút cho phép kiểm chứng phản thực (lần trước 3,6 phút).
+   - **Trạng thái (22/12, tối):**
+     - (a) đã commit `b1eb669` (thiết lập cùng code). Notebook `notebooks/colab_weedmap_val.ipynb` cho kết quả `ket_qua_weedmap_val.zip`, giải nén vào `results/weedmap/dlv3p_msi_val004_seed0/` (thư mục `last/` là mô hình epoch cuối). Sau đó chạy `python -m src.weeds.weedmap_decision --run <thư mục>` cho cả hai thư mục.
+     - (b) đã viết: tùy chọn `--fill nearest_soil_patch` (`explain.soil_patch_fill`, `removal_fill`; `occlude` nhận cả ảnh thay thế). Notebook `notebooks/colab_weeds_fill.ipynb` chạy cả hai phép trong một phiên, với quyết định và phổ đất nhúng từ `results/weeds_xai`; kết quả `ket_qua_weeds_fill_tau0.001_argmax.zip`, giải nén vào `results/weeds_xai_soilpatch/` và `results/weeds_cfcheck_soilpatch/`. Test nhanh và test chậm (`WEEDS_SLOW_TESTS=1`) đều đạt. Các notebook cũ chỉ đổi dòng mã nguồn nhúng.
+     - **Kiểm độc lập (22/12, người dùng chưa tin code đúng).** Script nằm ở thư mục tạm, không đưa vào repo.
+       - Với phổ đất trống, code mới cho kết quả giống từng bit code của commit `b1eb669`: `explain_tile` và `verify_tile` trên mô hình nhỏ, và `verify_tile` trên ô CHƯA CHẮC thật (ô 1 của 2023-05-30_0039, mô hình tác giả chạy CPU; k = 2 như kết quả đã báo cáo).
+       - Trên ô ảnh đó, `soil_patch_fill` trùng từng điểm ảnh với một cách cài đặt viết lại bằng vòng lặp. 836/900 vùng là toàn đất. Vùng nguồn cách vùng bị xóa tối đa 1,4 vùng.
+       - Test mới `test_training_is_the_frozen_protocol_plus_a_validation`: với cùng tập huấn luyện, `weedmap_val.train` cho trọng số giống từng bit `weedmap_train.train`.
+       - 4 bản code cố ý làm hỏng đều bị test bắt: hòa lấy vùng cuối, coi ngô là đất, không dùng cách thay mới, bước val rút số ngẫu nhiên.
+       - Chưa kiểm trên máy: chạy trên GPU với fp16, và `weedmap_val` trên dữ liệu WeedMap thật (dữ liệu chỉ có trên Drive). Bước chạy thử của notebook sẽ kiểm phần này trước khi huấn luyện.
+   - **Việc tiếp theo (theo thứ tự; chi tiết từng ý phản biện ở `data/bai_bao_procedia/phan_bien_ftnct09.md`):**
+     1. Người dùng chạy xong `colab_weedmap_val.ipynb`, rồi chạy `colab_weeds_fill.ipynb` (Colab miễn phí chỉ chạy một phiên GPU một lúc), và tải hai zip về thư mục gốc repo.
+     2. Giải nén theo đường dẫn ở trên; với WeedMap chạy `weedmap_decision.py` trên cả `dlv3p_msi_val004_seed0/` và `last/`. Đọc kết quả theo đúng tiêu chí đã khóa ở trên, báo cả khi kết luận đổi.
+     3. Các phép tính cục bộ phản biện cần: kết quả từng đợt bay, điểm hòa vốn chi phí, số ô ảnh của mỗi phần hiệu chỉnh, vùng bị xóa có nhãn cỏ hay không.
+     4. Tài liệu: 1–2 bài FTNCT ở Procedia Computer Science tập 282 (phản biện #1), các bài 2026, giai đoạn sinh trưởng và loài cỏ.
+     5. Sửa bản LaTeX, cắt về 10 trang theo định dạng của template; làm bản DOCX từ template Word của hội thảo (ftnct.com/downloads.php) và bản PDF; viết file trả lời phản biện. Hạn 30/12/2026.
 
 **Lưu ý kỹ thuật (16/11):**
 - **Nhãn "cần phun":** mọi chỗ xác định ô có cần phun không phải dùng `decision.needs_spray(w, tau)`. Ở τ = 0 ("có cỏ là phun") nó là `w > 0`; viết `w >= tau` thì ô nào cũng thành cần phun.

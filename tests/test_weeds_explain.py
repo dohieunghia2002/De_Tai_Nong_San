@@ -1,5 +1,7 @@
 """Explanations and the deletion test (src.weeds.explain) on a small randomly initialised model (CPU, seconds).
 The arrays here are synthetic: they test the computations, never results."""
+import copy
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -107,6 +109,70 @@ def test_deletion_tile(model, tile):
         assert r['s_after'] == pytest.approx(float(s_soil[(0, 0) if r['cell'] == 0 else (1, 1)]), abs=1e-6)
 
 
+def test_soil_patch_fill_takes_the_nearest_all_soil_patch():
+    x = torch.rand(5, 32, 32, generator=torch.Generator().manual_seed(2))
+    classes = torch.zeros(32, 32, dtype=torch.long)  # a 4 x 4 grid of 8 px patches, all soil but three
+    classes[3, 3] = 2   # patch (0, 0): one weed pixel
+    classes[0, 8] = 2   # patch (0, 1): one weed pixel
+    classes[8, 15] = 1  # patch (1, 1): one maize pixel
+    f = E.soil_patch_fill(x, classes, 8)
+
+    def at(img, r, c):
+        return img[:, 8 * r:8 * (r + 1), 8 * c:8 * (c + 1)]
+
+    assert torch.equal(at(f, 0, 0), at(x, 1, 0))  # (0, 1) is not soil: (1, 0) is the only soil patch a step away
+    assert torch.equal(at(f, 0, 1), at(x, 0, 2))  # (0, 0) and (1, 1) are not soil
+    assert torch.equal(at(f, 1, 1), at(x, 1, 0))  # (1, 0), (1, 2), (2, 1) tie: the earliest in row-major order
+    for r in range(4):
+        for c in range(4):
+            if (r, c) not in {(0, 0), (0, 1), (1, 1)}:
+                assert torch.equal(at(f, r, c), at(x, r, c))  # an all-soil patch takes itself
+    assert E.soil_patch_fill(x, torch.ones(32, 32, dtype=torch.long), 8) is None  # no all-soil patch
+    mask = torch.zeros(4, 4, dtype=torch.bool)
+    mask[0, 0] = mask[2, 3] = True
+    y = E.occlude(x, f, mask, 8)  # a fill image is taken at the same places
+    assert torch.equal(at(y, 0, 0), at(x, 1, 0)) and torch.equal(at(y, 2, 3), at(x, 2, 3))
+    assert torch.equal(at(y, 0, 1), at(x, 0, 1))  # not removed: unchanged, although its fill differs
+    assert E.removal_fill(x, BASE, classes, 8, 'bare_soil') == (BASE, False)
+    img, fallback = E.removal_fill(x, BASE, classes, 8, 'nearest_soil_patch')
+    assert torch.equal(img, f) and fallback is False
+    img, fallback = E.removal_fill(x, BASE, torch.ones(32, 32, dtype=torch.long), 8, 'nearest_soil_patch')
+    assert img is BASE and fallback is True
+    with pytest.raises(ValueError):
+        E.removal_fill(x, BASE, classes, 8, 'blur')
+
+
+@pytest.fixture(scope='module')
+def soil_model(model, tile):
+    """The small model with its soil logit raised by the median margin over `tile`: about half its pixels become
+    soil, so the tile has all-soil patches (the random model predicts none)."""
+    m = copy.deepcopy(model)
+    with torch.no_grad():
+        lg = m(tile[None])[0]
+        dict(m.named_parameters())['classifier.3.bias'][0] += float((lg[1:].max(0).values - lg[0]).median())
+    return m
+
+
+def test_nearest_soil_patch_fill_changes_only_the_deletion_test(model, soil_model, tile):
+    cells = pd.DataFrame({'tile': 't', 'cell': [0, 1, 2, 3], 'decision': [SPRAY, DEFER, NO_SPRAY, SPRAY]})
+
+    def explain(m, fill):
+        return E.explain_tile(m, tile, BASE, cells, CELL, PATCH, np.random.default_rng(0), steps=2, draws=2,
+                              amp=False, fill=fill)
+
+    def key(r):
+        return r['cell'], r['method'], r['fraction'], r['draw']
+
+    a, b = explain(soil_model, 'bare_soil'), explain(soil_model, 'nearest_soil_patch')
+    assert a[3]['fill_fallback'] is False and b[3]['fill_fallback'] is False
+    assert a[0] == b[0] and all(np.array_equal(a[2][k], b[2][k]) for k in a[2])  # IG, Grad-CAM, bands: bare soil
+    assert [key(r) for r in a[1]] == [key(r) for r in b[1]]  # the same removals, from the same random draws
+    assert any(ra['s_after'] != rb['s_after'] for ra, rb in zip(a[1], b[1]))  # filled differently
+    # a model that sees no all-soil patch: bare soil fills the removed patches, as in the reported test
+    a, b = explain(model, 'bare_soil'), explain(model, 'nearest_soil_patch')
+    assert b[3]['fill_fallback'] is True and a[1] == b[1]
+
+
 def test_band_ablation(model, tile):
     x = tile.clone()
     x[0] = BASE[0]  # band R already bare soil everywhere: setting it to soil changes nothing
@@ -209,7 +275,8 @@ def test_run_end_to_end(tmp_path, monkeypatch):
     monkeypatch.setattr(E, 'load_checkpoint', lambda *a: small)
     out = tmp_path / 'xai'
     args = argparse.Namespace(data=str(data), ckpt='fake.pth', out=str(out), expect=None, steps=2, patch=20, draws=1,
-                              ig_batch=2, batch=8, seed=0, amp=True, budget_hours=3.0, limit_tiles=2)
+                              ig_batch=2, batch=8, seed=0, amp=True, budget_hours=3.0, limit_tiles=2,
+                              fill='bare_soil')
     E.run(args, torch.device('cpu'))
     decisions = pd.read_csv(out / 'decisions.csv')
     assert len(decisions) == 24  # 24 pre-herbicide test tiles, one 200 px cell each
@@ -225,5 +292,26 @@ def test_run_end_to_end(tmp_path, monkeypatch):
     assert {p.name: p.stat().st_mtime_ns for p in [*(out / 'parts').iterdir(), out / 'decisions.csv']} == before
     # other settings in the same folder are refused
     args.steps = 4
+    with pytest.raises(ValueError):
+        E.run(args, torch.device('cpu'))
+    args.steps = 2
+    assert 'fill' not in json.loads((out / 'xai_config.json').read_text())  # as the reported runs' config
+    # the gentler removal, as colab_weeds_fill.ipynb runs it: a new folder given the decisions and bare-soil values
+    # of the first run; the same decisions, the same IG (bare-soil baseline), another fill in the deletion test
+    other = tmp_path / 'xai_fill'
+    other.mkdir()
+    for name in ('decisions.csv', 'soil_baseline.json'):
+        (other / name).write_bytes((out / name).read_bytes())
+    args.out, args.fill = str(other), 'nearest_soil_patch'
+    E.run(args, torch.device('cpu'))
+    assert json.loads((other / 'xai_config.json').read_text())['fill'] == 'nearest_soil_patch'
+    s2 = json.loads((other / 'xai_summary.json').read_text())
+    assert s2['fill'] == 'nearest_soil_patch' and isinstance(s2['tiles_filled_with_bare_soil_instead'], list)
+    assert s2['decisions'] == summary['decisions'] and s2['decision_check'] is None
+    c2 = pd.read_csv(other / 'xai_cells.csv')
+    assert (c2['ig_sum'] - cells['ig_sum']).abs().max() < 1e-6
+    d1, d2 = pd.read_csv(out / 'xai_deletion.csv'), pd.read_csv(other / 'xai_deletion.csv')
+    assert d1[['tile', 'cell', 'method', 'fraction', 'draw']].equals(d2[['tile', 'cell', 'method', 'fraction', 'draw']])
+    args.out = str(out)  # a fill other than the folder's is refused
     with pytest.raises(ValueError):
         E.run(args, torch.device('cpu'))
