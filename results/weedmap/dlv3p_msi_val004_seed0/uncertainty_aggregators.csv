@@ -1,0 +1,15 @@
+uncertainty,tau,aggregator,n_defer_budget,n_missed,n_false_spray,fixed_missed,fixed_false_spray,three_level_missed,three_level_false_spray,n_need,n_no_need
+entropy of the probabilities,0.0,avg,2845,191,37,391,219,0,219,1860,2673
+entropy of the probabilities,0.0,qfr,2845,130,29,391,219,0,219,1860,2673
+entropy of the probabilities,0.0006,avg,2845,188,39,395,204,0,229,1832,2701
+entropy of the probabilities,0.0006,qfr,2845,124,25,395,204,0,229,1832,2701
+entropy of the probabilities,0.001,avg,2845,191,39,401,187,0,236,1801,2732
+entropy of the probabilities,0.001,qfr,2845,118,21,401,187,0,236,1801,2732
+entropy of the probabilities,0.0031,avg,2866,195,29,438,125,0,269,1693,2840
+entropy of the probabilities,0.0031,qfr,2866,102,11,438,125,0,269,1693,2840
+entropy of the probabilities,0.005,avg,2917,172,20,424,100,0,291,1579,2954
+entropy of the probabilities,0.005,qfr,2917,77,4,424,100,0,291,1579,2954
+entropy of the probabilities,0.01,avg,3081,138,12,396,97,0,296,1373,3160
+entropy of the probabilities,0.01,qfr,3081,40,2,396,97,0,296,1373,3160
+entropy of the probabilities,0.02,avg,134,304,73,314,81,110,334,1055,3478
+entropy of the probabilities,0.02,qfr,134,277,80,314,81,110,334,1055,3478

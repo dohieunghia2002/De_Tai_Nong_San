@@ -1,0 +1,44 @@
+{
+ "model": {
+  "weights": "last",
+  "epoch": 99,
+  "val_miou": 60.57164303642673,
+  "selection": "highest validation mIoU over the epochs (the earliest on ties)",
+  "train_maps": [
+   "000",
+   "001",
+   "002"
+  ],
+  "val_maps": [
+   "004"
+  ]
+ },
+ "test_maps": [
+  "003"
+ ],
+ "test_tiles": 102,
+ "test": {
+  "background": 97.07497008362097,
+  "crop": 74.55787620297978,
+  "weed": 56.89616249892963,
+  "miou": 76.17633626184346,
+  "confusion": [
+   [
+    11791883,
+    172796,
+    35734
+   ],
+   [
+    29742,
+    632637,
+    5848
+   ],
+   [
+    117037,
+    7495,
+    219267
+   ]
+  ],
+  "valid_pixels": 13012439
+ }
+}

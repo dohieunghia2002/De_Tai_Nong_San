@@ -92,7 +92,7 @@ Trình duyệt tự mở http://localhost:8501 (nếu không, mở địa chỉ 
 |---|---|
 | `data/` | Mọi thứ chỉ có trên máy (**không commit**), gồm 4 thư mục dưới đây |
 | `data/weedsgalore/` | File zip dữ liệu, trọng số mô hình của tác giả (`ckpts/`), ảnh xem trước, ảnh quay demo (`anh_quay_demo/`), hình và bản báo cáo có hình |
-| `data/bai_bao/` | Bản thảo bài báo (tiếng Việt, tiếng Anh), bảng đối chiếu từng khẳng định (`kiem_tra.py`), nguồn đã tải (`nguon/`), gói Overleaf |
+| `data/bai_bao_procedia/` | Bài báo bản Procedia (LaTeX, hình, lệnh biên dịch `bien_dich.sh`, gói Overleaf), nguồn đã tải của các tài liệu trích (`nguon/`), script tính lại số liệu trong bài (`so_lieu_lncs.py`, `so_lieu_muc4.py`) |
 | `data/tai_lieu/` | PDF các bài báo tham khảo |
 | `data/ket_qua_cu/` | Kết quả cũ để đối chiếu: điểm s cũ ở τ = 0,1% và kết quả ở τ = 1% |
 | `src/weeds/data.py` | Đọc file zip, kiểm tra kích thước và nhãn, tạo file npz gọn, ghép vị trí qua các ngày |

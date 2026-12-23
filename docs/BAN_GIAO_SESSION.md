@@ -486,12 +486,28 @@
        - Test mới `test_training_is_the_frozen_protocol_plus_a_validation`: với cùng tập huấn luyện, `weedmap_val.train` cho trọng số giống từng bit `weedmap_train.train`.
        - 4 bản code cố ý làm hỏng đều bị test bắt: hòa lấy vùng cuối, coi ngô là đất, không dùng cách thay mới, bước val rút số ngẫu nhiên.
        - Chưa kiểm trên máy: chạy trên GPU với fp16, và `weedmap_val` trên dữ liệu WeedMap thật (dữ liệu chỉ có trên Drive). Bước chạy thử của notebook sẽ kiểm phần này trước khi huấn luyện.
+   - **Cập nhật cuối ngày 22/12 (phiên hết context; chi tiết và số liệu ở mục 5, 6 của `data/bai_bao_procedia/phan_bien_ftnct09.md`):**
+     - Đã nhận, giải nén và kiểm hai gói Colab: `results/weedmap/dlv3p_msi_val004_seed0/` (cùng `last/`, đã chạy `weedmap_decision.py`), `results/weeds_xai_soilpatch/`, `results/weeds_cfcheck_soilpatch/`. Chưa commit.
+     - (a) Kết luận về WeedMap không đổi. Mô hình chọn theo val (epoch thứ 41) có mIoU 75,78% trên 003; quy tắc ba mức vượt 10% ở 1/7 mức τ (bỏ sót 10,4% ở τ = 2%), ngưỡng cố định ở 7/7.
+     - (b) **Tiêu chí đã khóa không đạt ở 2/5 mức, nhưng trên kết quả gốc cũng không đạt ở đúng 2 mức đó**: tiêu chí đòi Grad-CAM hơn xóa ngẫu nhiên trong ô, trái với chính kết luận của mục 4.6. Các kết luận thật của mục 4.6 vẫn giữ. Không sửa tiêu chí; báo đúng như vậy.
+     - Đã tính, chưa đưa vào bài: kết quả theo đợt bay và hòa vốn chi phí (script ở `data/bai_bao_procedia/phan_tich_22_12/`). Đã chọn 2 bài FTNCT08 sau khi đọc toàn văn. Template Word FTNCT-09 (thân bài Times New Roman 10 pt, khoảng dòng cố định 12 pt) ở `data/bai_bao_procedia/ftnct09/`.
+     - Chờ người dùng: kế hoạch dọn `data/bai_bao/`, `data/bai_bao_lncs/` (giữ `nguon/` và các file còn dùng, xem mục 6 file ghi chú) và hai câu trích. Chưa sửa gì trong file `.tex`.
+   - **Cập nhật 22/12 khuya và 23/12 (chi tiết ở mục 7 của `data/bai_bao_procedia/phan_bien_ftnct09.md`):**
+     - Người dùng duyệt dọn thư mục: đã xóa `data/bai_bao/` và `data/bai_bao_lncs/`, những thứ còn dùng đã chuyển sang `data/bai_bao_procedia/` (CLAUDE.md, mục "Bài LNCS"). Người dùng cũng duyệt hai câu trích FTNCT08 (Bopche, Babu).
+     - Script theo đợt bay và hòa vốn đã chuyển thành module có test: `src/weeds/per_flight.py` → `results/weeds_per_flight/`, `src/weeds/patch_labels.py` → `results/weeds_patch_labels/` (cách chạy ở CLAUDE.md). Script cũ ở `data/bai_bao_procedia/phan_tich_22_12/` không dùng nữa.
+     - **`PROCS-ICCSCI 2024.tex` đã sửa theo từng ý phản biện (người dùng duyệt 22/12) và cắt về 10 trang theo đúng định dạng template** (Times 10 pt, khoảng dòng 12 pt; đã bỏ khối nén định dạng của trợ lý; đầu trang và dòng bản quyền theo template Word FTNCT09). Kết quả `bien_dich.sh`: 10 trang, trang cuối đầy 0,92, không lỗi, 27 tài liệu tham khảo đúng thứ tự trích.
+       - Đã bỏ 4 hình và bảng (bảng so sánh công trình liên quan, hình độ nhạy theo τ, hình ví dụ phản thực, bảng độ trung thực; số của bảng độ trung thực chép vào chữ) và một số kết quả phụ. Danh sách đầy đủ ở mục 7.1 file ghi chú. Bản 10 trang có Hình 1, Bảng 1 (dữ liệu), Bảng 2 (theo đợt bay), Bảng 3 (bảng chính).
+       - Một agent kiểm bản nháp cắt: không số nào mới hay bị đổi, nhưng các chỗ cắt làm sai hoặc làm yếu một số câu (ví dụ "no cell can be SPRAY" ở τ ≤ 0,06%). Tất cả đã sửa trước khi áp vào bài (mục 7.3).
+       - Người dùng quyết khai báo AI: ghi thêm việc agent của Claude Code review bài, không ghi việc viết nháp. Câu hiện tại: "…Claude Code (Anthropic) to write the code, prepare the figures and, with its agents, review the manuscript…".
+       - Đã sửa thêm hai lỗi có từ trước: đóng góp 2 ("in fewer cases" nay chỉ áp cho bốn quy tắc kia, vì Weed in set được đánh giá ở mọi trường hợp); đoạn chi phí chuyển ô có thêm "(added during revision)". Kết quả WeedMap nào thêm khi sửa bài cũng đã được đánh dấu.
+       - Sao lưu ở `data/bai_bao_procedia/sao_luu/`: bản trước khi sửa theo phản biện (`_truoc_sua_phan_bien_2212`) và bản trước khi cắt (`_truoc_cat_trang_2312`). Theo lựa chọn của người dùng, giữ cả hai tới khi viết xong file trả lời phản biện, rồi mới xóa bản cũ.
+     - Mục 7.4 file ghi chú ghi mỗi ý phản biện nằm ở mục và trang nào của bản 10 trang, dùng cho file trả lời. File trả lời phải ghi thẳng rằng tiêu chí của phân tích (b) đặt sai so với kết luận của mục 4.6.
    - **Việc tiếp theo (theo thứ tự; chi tiết từng ý phản biện ở `data/bai_bao_procedia/phan_bien_ftnct09.md`):**
-     1. Người dùng chạy xong `colab_weedmap_val.ipynb`, rồi chạy `colab_weeds_fill.ipynb` (Colab miễn phí chỉ chạy một phiên GPU một lúc), và tải hai zip về thư mục gốc repo.
-     2. Giải nén theo đường dẫn ở trên; với WeedMap chạy `weedmap_decision.py` trên cả `dlv3p_msi_val004_seed0/` và `last/`. Đọc kết quả theo đúng tiêu chí đã khóa ở trên, báo cả khi kết luận đổi.
-     3. Các phép tính cục bộ phản biện cần: kết quả từng đợt bay, điểm hòa vốn chi phí, số ô ảnh của mỗi phần hiệu chỉnh, vùng bị xóa có nhãn cỏ hay không.
-     4. Tài liệu: 1–2 bài FTNCT ở Procedia Computer Science tập 282 (phản biện #1), các bài 2026, giai đoạn sinh trưởng và loài cỏ.
-     5. Sửa bản LaTeX, cắt về 10 trang theo định dạng của template; làm bản DOCX từ template Word của hội thảo (ftnct.com/downloads.php) và bản PDF; viết file trả lời phản biện. Hạn 30/12/2026.
+     1. (Xong 22/12.) Người dùng chạy xong `colab_weedmap_val.ipynb`, rồi chạy `colab_weeds_fill.ipynb` (Colab miễn phí chỉ chạy một phiên GPU một lúc), và tải hai zip về thư mục gốc repo.
+     2. (Xong 22/12.) Giải nén theo đường dẫn ở trên; với WeedMap chạy `weedmap_decision.py` trên cả `dlv3p_msi_val004_seed0/` và `last/`. Đọc kết quả theo đúng tiêu chí đã khóa ở trên, báo cả khi kết luận đổi.
+     3. (Xong 22/12.) Các phép tính cục bộ phản biện cần: kết quả từng đợt bay, điểm hòa vốn chi phí, số ô ảnh của mỗi phần hiệu chỉnh, vùng bị xóa có nhãn cỏ hay không.
+     4. (Xong 22/12.) Tài liệu: 1–2 bài FTNCT ở Procedia Computer Science tập 282 (phản biện #1), các bài 2026, giai đoạn sinh trưởng và loài cỏ.
+     5. Sửa bản LaTeX và cắt về 10 trang: xong 23/12. **Còn lại:** bản DOCX từ template Word của hội thảo (`data/bai_bao_procedia/ftnct09/PROCS_FTNCT09_Template.docx`; phương trình gõ bằng Equation Editor, tài liệu tham khảo kiểu 3a), bản PDF, và file trả lời phản biện (trả lời từng ý, ghi trang, mục, đoạn đã sửa). Hạn 30/12/2026. Lỗi dấu câu "(Huy Hong Nguyen)., " ở chú thích email của bản LaTeX sẽ hết ở bản Word.
 
 **Lưu ý kỹ thuật (16/11):**
 - **Nhãn "cần phun":** mọi chỗ xác định ô có cần phun không phải dùng `decision.needs_spray(w, tau)`. Ở τ = 0 ("có cỏ là phun") nó là `w > 0`; viết `w >= tau` thì ô nào cũng thành cần phun.

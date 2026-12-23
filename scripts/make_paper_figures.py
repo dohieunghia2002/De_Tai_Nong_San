@@ -13,7 +13,7 @@ decision_metrics.csv before drawing, and the tile of `xai` is picked by a fixed 
 (6.5 in), so the text stays at least about 7 pt in print.
 
   python scripts/make_paper_figures.py [--fig all|conformal|sensitivity|xai] [--lang vi|en]
-                                       [--out-dir data/bai_bao/hinh]
+                                       [--out-dir data/bai_bao_procedia/hinh]
 """
 import argparse
 import json
@@ -603,7 +603,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--fig', choices=('all', *NAMES), default='all')
     ap.add_argument('--lang', choices=('vi', 'en'), default='vi', help='language of the text')
-    ap.add_argument('--out-dir', default=str(ROOT_DIR / 'data/bai_bao/hinh'))
+    ap.add_argument('--out-dir', default=str(ROOT_DIR / 'data/bai_bao_procedia/hinh'))
     ap.add_argument('--format', choices=('png', 'pdf'), default='png', help='pdf: vector (text and marks)')
     ap.add_argument('--lncs', action='store_true',
                     help=f'the sensitivity figure for the LNCS text width ({LNCS_WIDTH_IN:.2f} in), shorter titles')

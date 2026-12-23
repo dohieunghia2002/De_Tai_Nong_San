@@ -1,0 +1,32 @@
+{
+ "reason": "reached 100 epochs",
+ "epochs_run": 100,
+ "epochs": 100,
+ "batch": 8,
+ "lr": 0.001,
+ "lr_schedule": "constant",
+ "seed": 0,
+ "train_maps": [
+  "000",
+  "001",
+  "002"
+ ],
+ "val_maps": [
+  "004"
+ ],
+ "train_tiles": 373,
+ "val_tiles": 82,
+ "prep_version": 2,
+ "model": "DeepLabv3+ ResNet-50, input bands B, G, R, RE, NIR",
+ "pretrained_backbone": true,
+ "input_scaling": "uint8 / 255",
+ "augmentation": "rotation by 0 or 180 degrees, then no / vertical / horizontal flip, Gaussian jitter sd 1/25",
+ "loss": "unweighted cross-entropy over the valid pixels",
+ "mixed_precision": "float16 autocast on GPU",
+ "selection": "highest validation mIoU over the epochs (the earliest on ties)",
+ "selected_epoch": 40,
+ "selected_val_miou": 73.89974091201027,
+ "evaluated_models": "selected (main) and final epoch (in last/)",
+ "torch_version": "2.14.1+cu130",
+ "device": "Tesla T4"
+}

@@ -1,0 +1,7 @@
+dataset,part,flights,locations,tiles,tiles_available,cells,n_need,n_no_need
+WeedsGalore,both,3,8,24,24,216,194,22
+WeedsGalore,0,3,4,12,,108,95,13
+WeedsGalore,1,3,4,12,,108,99,9
+WeedMap,both,1,,95,102,4533,1801,2732
+WeedMap,0,1,,47,,2297,967,1330
+WeedMap,1,1,,48,,2236,834,1402
