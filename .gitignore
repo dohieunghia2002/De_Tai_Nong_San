@@ -13,6 +13,8 @@ __pycache__/
 # không đưa lên GitHub
 data/
 ket_qua_*.zip
+# Bộ file đem nộp hội thảo và gửi thầy (bản sao, có thông tin cá nhân)
+nop_bai/
 # Xác suất dự đoán của thí nghiệm thử (khoảng 50 MB, tạo lại được bằng notebook)
 results/**/probs_*.npz
 # Bản đồ giải thích (XAI) thu nhỏ, khoảng 20 MB, tạo lại được bằng notebook

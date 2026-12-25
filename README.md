@@ -64,7 +64,7 @@ set WEEDSGALORE_ZIP=data/weedsgalore/weedsgalore-dataset.zip
 
 1. Nếu đã sửa `src/weeds/`, sinh lại notebook: `.venv\Scripts\python scripts/make_weeds_notebook.py`.
 2. Mở `notebooks/colab_weeds_pilot.ipynb` trên Colab (*File → Upload notebook*), chọn *Runtime → Change runtime type → T4 GPU*, rồi *Runtime → Run all*. Notebook tự tải dữ liệu về Drive.
-3. Tải file `ket_qua_weeds_pilot_*.zip` trên Drive về và giải nén vào thư mục gốc repo. File sẽ tạo thư mục `results/weeds_pilot_*/`.
+3. Tải file `ket_qua_weeds_pilot_*.zip` trên Drive về và giải nén vào thư mục gốc repo. File sẽ tạo thư mục `results/weeds_pilot_*/`; giải nén xong thì xóa file zip.
 
 Chạy lại tầng quyết định trên máy, từ xác suất dự đoán đã tải về (dữ liệu cần ở dạng npz, do notebook tạo):
 
@@ -90,10 +90,15 @@ Trình duyệt tự mở http://localhost:8501 (nếu không, mở địa chỉ 
 
 | Đường dẫn | Nội dung |
 |---|---|
-| `data/` | Mọi thứ chỉ có trên máy (**không commit**), gồm 4 thư mục dưới đây |
+| `nop_bai/` | Bộ file đem nộp hội thảo và gửi thầy (bản sao, **không commit**) |
+| `data/` | Mọi thứ chỉ có trên máy (**không commit**); mục lục tra cứu ở `data/MUC_LUC.md` |
 | `data/weedsgalore/` | File zip dữ liệu, trọng số mô hình của tác giả (`ckpts/`), ảnh xem trước, ảnh quay demo (`anh_quay_demo/`), hình và bản báo cáo có hình |
 | `data/bai_bao_procedia/` | Bài báo bản Procedia (LaTeX, hình, lệnh biên dịch `bien_dich.sh`, gói Overleaf), nguồn đã tải của các tài liệu trích (`nguon/`), script tính lại số liệu trong bài (`so_lieu_lncs.py`, `so_lieu_muc4.py`) |
-| `data/tai_lieu/` | PDF các bài báo tham khảo |
+| `data/de_cuong/`, `data/luan_van/` | Đề cương đề án và file Word luận văn |
+| `data/gop_y_cua_thay/` | Các file góp ý của thầy, đặt tên theo ngày |
+| `data/tai_lieu/` | PDF các bài báo tham khảo; quy định trình bày của trường và đề cương mẫu (`quy_dinh_va_mau/`) |
+| `data/weedmap/` | Nhãn của ảnh ghép kiểm tra WeedMap |
+| `data/luu_tru/` | File nhận về không còn dùng, giữ vì không tải lại được |
 | `data/ket_qua_cu/` | Kết quả cũ để đối chiếu: điểm s cũ ở τ = 0,1% và kết quả ở τ = 1% |
 | `src/weeds/data.py` | Đọc file zip, kiểm tra kích thước và nhãn, tạo file npz gọn, ghép vị trí qua các ngày |
 | `src/weeds/model.py` | DeepLabv3+ ResNet-50, output stride 8, lớp tích chập đầu 5 kênh (theo code của tác giả) |
