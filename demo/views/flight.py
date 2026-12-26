@@ -1,7 +1,8 @@
 """Process a whole flight: its tiles (a dataset flight, or uploaded band PNGs) -> a decision for every cell -> an Excel
 list of the cells to check, to spray and not to spray, and a decision map of every tile. The model runs only when the
 button is pressed. Finished tiles are kept, so an interrupted run goes on where it stopped; the results of the last run
-stay on the page, also after a visit to another page, and are marked as such when other images are chosen above."""
+stay on the page, also after a visit to another page, and are marked as such when other images are chosen above. Every
+finished run is also in the database (demo/store.py), where the review page takes over."""
 import importlib.util
 import re
 import time
@@ -14,9 +15,11 @@ import streamlit as st
 import core as C
 import flight as FL
 import pipeline as PL
+import store as ST
 import ui
 
 PAGE_OF_ONE_TILE = 'Từ ảnh đến quyết định'
+REVIEW_PAGE = 'Kiểm tra và lập bản đồ phun'
 
 
 def duration(seconds):
@@ -58,7 +61,7 @@ tiles, groups, key = [], {}, None  # key: what is chosen, None when there is not
 if source == 'dataset':
     flights = {d: sorted(t for t in ids['test'] if C.tile_date(t) == d) for d in FL.SCOPE}
     key = st.selectbox('Đợt bay', FL.SCOPE, format_func=lambda d: f'{C.date_vi(d)} · {len(flights[d])} ô ảnh')
-    tiles, name, stem = flights[key], f'WeedsGalore, bay ngày {C.date_vi(key)}', key
+    tiles, field, day, stem = flights[key], ST.DATASET, key, key
     st.caption('Chỉ dùng các ô ảnh của tập kiểm tra: mô hình đã học hoặc được chọn trên các ô ảnh còn lại của đợt bay.')
 else:
     uploads = st.file_uploader('Các file PNG 16 bit của mọi ô ảnh, tên dạng `<mã ô ảnh>_R.png`, `_G.png`, `_B.png`, '
@@ -80,7 +83,9 @@ else:
             key = tuple(sorted((n, hash(data)) for members in groups.values() for n, data in members))
             dates = {m.group() if (m := re.match(r'\d{4}-\d{2}-\d{2}', t)) else None for t in tiles}
             day = dates.pop() if len(dates) == 1 else None
-            name, stem = 'Ảnh upload' + (f', bay ngày {C.date_vi(day)}' if day else ''), None
+            stem = None
+            field = st.text_input('Tên ruộng', 'Ảnh upload', help='Để tìm lại đợt bay này ở trang '
+                                                                  f'"{REVIEW_PAGE}".').strip() or 'Ảnh upload'
             if left_out:
                 st.warning(FL.left_out_note(left_out) + '.', icon=':material/warning:')
 
@@ -102,7 +107,11 @@ def process(run, todo, check):
     bar = st.progress((n - len(todo)) / n, 'Đang nạp mô hình…')
     tile = todo[0]
     try:
-        model, test_cells, fold_of = ui.model(), ui.cells(C.MAIN_MODEL, 'test', FL.CELL), ui.locations()[1]
+        own = run['own']  # thresholds of a technician, with their model; None: the project's, for each tile its own
+        model = ui.model() if own is None else ui.model(own['weights_file'], own['version'])
+        test_cells, fold_of = ui.cells(C.MAIN_MODEL, 'test', FL.CELL), ui.locations()[1]
+        if run['job'] is None:
+            run['job'] = ST.open_job(run['field'], run['day'], same_images=run['stem'] is not None)
         lo, hi = map(np.asarray, ui.band_limits())
         for i, tile in enumerate(todo):
             per_tile = (time.perf_counter() - start) / i if i else FL.measured_seconds()[0]
@@ -110,11 +119,15 @@ def process(run, todo, check):
             bar.progress(k / n, f'Ô ảnh {k + 1}/{n} ({tile}), còn khoảng {duration(per_tile * (len(todo) - i))}')
             t0 = time.perf_counter()
             x, split = read_tile(tile)
-            cells = FL.run_tile(model, x, tile, PL.thresholds(tile, split, test_cells, fold_of), check)
+            thr = own or FL.with_source(PL.thresholds(tile, split, test_cells, fold_of), tile, fold_of)
+            cells = FL.run_tile(model, x, tile, thr, check)
+            ST.save_tile(run['job'], own['id'] if own else ST.add_thresholds(ui.project_model_id(), thr), tile, cells,
+                         None if split else groups[tile])  # a tile of the dataset is read from the dataset
             rgb = np.asarray(C.composite(x, (C.R, C.G, C.B), lo, hi))
             run['done'][tile] = {'cells': cells, 'split': split, 'map': FL.tile_map(rgb, cells),
                                  'thumb': rgb[::2, ::2].copy()}  # a view would keep the full image in memory
             run['seconds'] += time.perf_counter() - t0
+        ST.finish(run['job'])
     except Exception as err:  # a damaged checkpoint, or too little memory
         st.error(f'Dừng ở ô ảnh `{tile}` ({type(err).__name__}: {err}). Các ô ảnh đã xong được giữ lại. Nếu file '
                  f'`{PL.CKPT.name}` bị hỏng, xóa nó đi: trang sẽ lấy lại từ `ckpts.zip`.')
@@ -123,21 +136,30 @@ def process(run, todo, check):
 
 
 if tiles:
-    check = st.toggle('Cho mô hình chấm lại các ô CHƯA CHẮC', value=True,
+    sets = {int(t['id']): t.to_dict() for _, t in ST.threshold_sets().iterrows() if not FL.is_project(t)}
+    own = None
+    if sets:  # a technician calibrated others: the newest are for new images, the flights of the dataset stay as reported
+        chosen = st.selectbox('Mô hình và hai ngưỡng', [None, *sets], index=0 if source == 'dataset' else 1,
+                              format_func=lambda i: 'Thiết lập của đề tài' if i is None else ui.thresholds_label(sets[i]))
+        own = sets.get(chosen)
+    check = st.toggle('Cho mô hình chấm lại các ô CHƯA CHẮC và các ô PHUN sát ngưỡng', value=True,
                       help='Xóa thật các vùng nghi có cỏ khỏi ảnh rồi chạy lại mô hình, để chỉ cho người kiểm tra đúng vùng '
-                           'làm quyết định đổi. Tắt đi thì dùng ước lượng nhanh: chạy nhanh hơn nhưng có thể lệch vài '
-                           'vùng. Quyết định của các ô không đổi.')
+                           f'làm quyết định đổi. Ô PHUN sát ngưỡng là ô mà theo ước lượng, bỏ 1–{FL.CHECK_SPRAY_K} vùng là '
+                           'hết PHUN. Tắt đi thì dùng ước lượng nhanh: chạy nhanh hơn nhưng có thể lệch vài vùng. Quyết '
+                           'định của các ô không đổi.')
     run = st.session_state.get('flight_run')
-    if run is None or run['key'] != (key, check):
-        run = {'key': (key, check), 'name': name, 'stem': stem, 'tiles': tiles, 'done': {}, 'seconds': 0.0,
-               'finished': None}
+    this = key, check, own and own['id']
+    if run is None or run['key'] != this:
+        run = {'key': this, 'name': FL.flight_name(field, day), 'field': field, 'day': day, 'stem': stem, 'own': own,
+               'tiles': tiles, 'job': None, 'done': {}, 'seconds': 0.0, 'finished': None}
     todo = [t for t in tiles if t not in run['done']]
     if todo:
         per_tile, per_defer = FL.measured_seconds()
         st.markdown(f'**{len(tiles)} ô ảnh** ({area(len(tiles))}, {len(tiles) * FL.CELLS_PER_TILE} ô). Dự kiến khoảng '
                     f'{duration(len(todo) * per_tile)}'
-                    + (f', cộng khoảng {ui.num(per_defer, 0)} giây cho mỗi ô CHƯA CHẮC (chạy xong mới biết có bao nhiêu ô)'
-                       if check else '') + ', theo tốc độ đo trên laptop của đề tài khi cắm điện (chạy pin thì lâu hơn). '
+                    + (f', cộng khoảng {ui.num(per_defer, 0)} giây cho mỗi ô CHƯA CHẮC và '
+                       f'{ui.num(FL.seconds_per_spray_check("cpu"), 0)} giây cho mỗi ô PHUN sát ngưỡng (chạy xong mới biết có '
+                       'bao nhiêu ô)' if check else '') + ', theo tốc độ đo trên laptop của đề tài khi cắm điện (chạy pin thì lâu hơn). '
                     'Đang chạy mà bấm nút khác hoặc chuyển trang thì việc chạy dừng lại; phần đã xong vẫn được giữ để chạy '
                     'tiếp.')
         label = f'Chạy {len(tiles)} ô ảnh' if not run['done'] else f'Chạy tiếp {len(todo)} ô ảnh còn lại'
@@ -158,12 +180,14 @@ current = key is not None and run['key'][0] == key  # else these are the results
 done, tiles = run['done'], run['tiles']
 cells = pd.concat([done[t]['cells'] for t in tiles], ignore_index=True)
 kinds = [FL.kind(t, done[t]['split']) for t in tiles]
-which, when = FL.span([f'`{t}`' for t in tiles]), f'{run["finished"]:%H:%M ngày %d/%m/%Y}'
+which, when = FL.span([f'`{t}`' for t in tiles]), FL.when(run['finished'])
+own, started = run['own'], run['job'][1]
 
 st.header(f'{"Kết quả" if current else "Kết quả của lần chạy trước"}: {run["name"]}')
 if not current:
     st.warning(f'Đây là kết quả của **lần chạy trước** ({which}, xong lúc {when}), không phải của ảnh đang chọn ở trên. Khi '
-               'bấm nút chạy, kết quả này bị thay thế: cần giữ thì tải hai file về trước.', icon=':material/history:')
+               f'bấm nút chạy, kết quả này nhường chỗ cho kết quả mới; xem lại nó ở trang "{REVIEW_PAGE}".',
+               icon=':material/history:')
 count = {d: int((cells['decision'] == d).sum()) for d in (C.DEFER, C.SPRAY, C.NO_SPRAY)}
 st.markdown(' &nbsp; '.join(f'{ui.decision_badge(d)} {n} ô ({ui.num(n * FL.CELL_CM2 / 1e4, 2)} m²)'
                             for d, n in count.items()), unsafe_allow_html=True)
@@ -172,19 +196,21 @@ st.caption(f'{len(tiles)} ô ảnh ({area(len(tiles))}), {which}, xử lý trong
 a, b, _ = st.columns([1.3, 1.5, 2])
 stem = run['stem'] or f'upload_{run["finished"]:%Y-%m-%d_%Hh%M}'  # two uploads never share their file names
 a.download_button('Tải danh sách ô (Excel)',  # both files are made when their button is pressed
-                  lambda: FL.workbook(cells, FL.summary(cells, run['name'], run['finished'], kinds)),
+                  lambda: FL.workbook(cells, FL.summary(cells, run['name'], started, kinds, own)),
                   f'danh_sach_o_{stem}.xlsx', icon=':material/table_view:', type='primary', on_click='ignore',
                   mime='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', width='stretch')
 b.download_button('Tải bản đồ các ô ảnh (zip)', lambda: FL.maps_zip({t: done[t]['map'] for t in tiles}),
                   f'ban_do_{stem}.zip', 'application/zip', icon=':material/map:', on_click='ignore', width='stretch')
-st.caption('Hãy tải hai file về ngay: trang chỉ giữ kết quả của lần chạy gần nhất, và mất kết quả đó khi tải lại trang (F5) '
-           'hoặc đóng trang.')
+st.caption(f'Kết quả đã được lưu. Khi có người ra xem các ô CHƯA CHẮC, mở trang "{REVIEW_PAGE}" để ghi kết quả và lấy bản đồ '
+           'phun cuối cùng.')
 
-if set(kinds) == {'evaluated'}:
+if own is not None:
+    st.warning(FL.own_note(own), icon=':material/warning:')
+elif set(kinds) == {'evaluated'}:
     st.caption(':material/info: ' + FL.scope_note(kinds))
 else:
     st.warning(FL.scope_note(kinds), icon=':material/warning:')
-evaluated = [t for t, k in zip(tiles, kinds) if k == 'evaluated']
+evaluated = [t for t, k in zip(tiles, kinds) if k == 'evaluated' and own is None]  # their labels may be in own
 r = FL.against_saved(cells[cells['tile'].isin(evaluated)])
 if r['cells']:
     st.caption(f':material/fact_check: So với nhãn của bộ dữ liệu ở {len(evaluated)} ô ảnh thuộc tập kiểm tra: bỏ sót '

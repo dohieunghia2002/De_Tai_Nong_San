@@ -1,6 +1,7 @@
 """Process a whole flight on this machine: the tiles of a flight in, one decision per 0.5 m cell out, with the two files
 the operator takes to the field: an Excel list of the cells (to check by a person, to spray, not to spray) and the
-decision map of every tile. No Streamlit here, so tests can import it.
+decision map of every tile. Every decision is kept in the database (demo/store.py); once people have decided the cells
+the system left open, the final spray map is made from it. No Streamlit here, so tests can import it.
 
 Every tile goes through the functions of the single-tile page (demo/pipeline.py), so both pages decide alike. The label
 of a tile never reaches its own processing: its thresholds are calibrated on the labels of other tiles (PL.thresholds),
@@ -9,6 +10,7 @@ number in the tile (left to right, top to bottom).
 """
 import io
 import zipfile
+from datetime import datetime
 from pathlib import Path
 
 import matplotlib.pyplot as plt
@@ -18,6 +20,7 @@ import pandas as pd
 import core as C
 import figures as F
 import pipeline as PL
+import store as ST
 
 CF = C.CF
 CELL, TAU = PL.CELL, PL.TAU
@@ -27,6 +30,9 @@ TILE_M2 = (C.TILE * C.GSD_CM / 100) ** 2
 PROCEDURE = C.ROOT_DIR / 'docs/QUY_TRINH_VAN_HANH.md'
 ANSWER = 'Người kiểm tra ghi (PHUN / KHÔNG PHUN)'  # the column the inspector fills in
 SCOPE = C.SCOPES[C.PRIMARY['scope']]  # the flights before spraying, on which the decisions were evaluated
+CHECK_SPRAY_K = 2  # SPRAY cells that so few removed patches would change, by the estimate, are rescored by the model too
+TEST_CELLS = 'ô ảnh kiểm tra của WeedsGalore, ba đợt bay trước ngày phun'  # what the project's thresholds come from
+PROJECT = {'tau': TAU, 'alpha': C.ALPHA, 'beta': C.BETA}  # the settings of the report
 
 
 def num(v, digits=1):
@@ -94,24 +100,62 @@ def measured_seconds():
     return t['median_s_per_tile']['total'], t['check']['mean_s_per_defer_cell']
 
 
+def seconds_per_spray_check(timing):
+    """Seconds to check one SPRAY cell of up to CHECK_SPRAY_K patches, worked out, not timed: the images such cells of
+    the test tiles need (results/<PL.CHECK_RUN>) times the seconds per image of the timed DEFER cells. timing: 'cpu' or
+    'colab', a file of results/weeds_timing."""
+    d = pd.read_csv(C.RESULTS / PL.CHECK_RUN / 'cfcheck_cells.csv')
+    d = d[(d['decision'] == C.SPRAY) & (d['k_not_spray_estimate'] <= CHECK_SPRAY_K)]
+    last = d[['k_not_spray_estimate', 'k_no_spray_estimate', 'k_no_spray_model']].max(axis=1)
+    images = 1 + np.ceil(last / PL.CHECK_BATCH) * PL.CHECK_BATCH  # the map, then whole batches (PL.model_check)
+    t = C.read_json(C.RESULTS / f'weeds_timing/{timing}.json')['check']
+    t = t['cells'] if timing == 'cpu' else t['tiles']  # what was timed: single cells, or the DEFER cells of a tile
+    return float(images.mean()) * sum(c['seconds'] for c in t) / sum(c['passes'] for c in t)
+
+
+# ---------------------------------------------------------------- the settings behind the decisions
+
+def with_source(thr, tile, fold_of):
+    """The project's thresholds for a tile (PL.thresholds) with their settings and the data they were calibrated on,
+    ready for store.add_thresholds."""
+    part = f' ở phần vị trí {2 - fold_of[tile]}' if thr['how'] == 'crossfit' else ''  # the part the tile is not in
+    return thr | PROJECT | {'calibration': f'{thr["locations"]} {TEST_CELLS}{part}'}
+
+
+def is_project(t):
+    """Whether a row of store.threshold_sets (or store.job_cells) is the project's setting, the one the report evaluates,
+    and not one a technician calibrated."""
+    return (t['model'] == PL.MODEL_NAME and TEST_CELLS in t['calibration']
+            and all(np.isclose(t[k], v, rtol=0, atol=1e-12) for k, v in PROJECT.items()))
+
+
 # ---------------------------------------------------------------- processing
+
+def cells_to_check(cells):
+    """The cells whose explanation the model checks: DEFER, and SPRAY that the estimate ends with CHECK_SPRAY_K patches or
+    fewer. None when the thresholds allow no NO_SPRAY at all (lam_lo <= 0): the check removes patches until the model
+    gives NO_SPRAY, so it would go through all of them for nothing."""
+    near = (cells['decision'] == C.SPRAY) & (cells['k_not_spray'] <= CHECK_SPRAY_K)
+    return cells.index[((cells['decision'] == C.DEFER) | near) & (cells['lam_lo'] > 0)]
+
 
 def run_tile(model, x, tile, thr, check=True):
     """Decide and explain the cells of one tile from its bands alone: one row per cell, in the columns of
     src.weeds.counterfactual.counterfactual_table (decision, predicted weed area, what would change the decision and
-    the patches to remove, by the fast estimate). With check, the model rescores every DEFER cell with its patches
+    the patches to remove, by the fast estimate). With check, the model rescores the cells_to_check with their patches
     removed (PL.model_check) and its answer replaces the estimate ('checked'): the inspector is sent to the patches
     the model itself reacts to."""
     probs, _ = PL.segment(model, x)
     cells = PL.explain_estimate(probs[1], probs[2], PL.decide_tile(probs[1], probs[2], None, tile, thr))
     cells['checked'] = False
     if check:
-        for i in cells.index[cells['decision'] == C.DEFER]:
-            steps, res, _, _ = PL.model_check(model, x, cells.loc[i])
-            k = res['k_no_spray_model']
-            cells.at[i, 'k_no_spray'] = k
-            cells.at[i, 'removed_cm2_no_spray'] = CF.removed_cm2(steps, int(k)) if np.isfinite(k) else np.nan
-            if np.isfinite(k):  # else no removal gives NO_SPRAY: the patches of the estimate stay the ones to look at
+        for i in cells_to_check(cells):
+            steps, res, _, _ = PL.model_check(model, x, probs, cells.loc[i])
+            goal = 'not_spray' if cells.at[i, 'decision'] == C.SPRAY else 'no_spray'
+            k = res[f'k_{goal}_model']
+            cells.at[i, f'k_{goal}'] = k
+            cells.at[i, f'removed_cm2_{goal}'] = CF.removed_cm2(steps, int(k)) if np.isfinite(k) else np.nan
+            if np.isfinite(k):  # else no removal is enough: the patches of the estimate stay the ones to look at
                 cells.at[i, 'patches'] = ' '.join(res['patches'].split()[:int(k)])
             cells.at[i, 'checked'] = True
     return cells
@@ -129,15 +173,18 @@ def tile_map(rgb, cells):
 # ---------------------------------------------------------------- output
 
 def change(r):
-    """What would change the decision of a cell, in one sentence (the wording of the single-tile page)."""
+    """What would change the decision of a cell, in one sentence (the wording of the single-tile page). The weed to add is
+    also given as a square, which is easier to picture than an area."""
     tag = 'mô hình đã chấm lại' if r['checked'] else 'ước lượng nhanh'
-    add = f'thêm khoảng {num(r["add_to_spray_cm2"])} cm² cỏ thì PHUN'
+    more = r['add_to_spray_cm2']
+    add = (f'thêm khoảng {num(more)} cm² cỏ (một hình vuông cạnh {num(max(more, 0) ** 0.5)} cm) thì PHUN'
+           if np.isfinite(more) else 'thêm bao nhiêu cỏ cũng không thành PHUN, vì chưa có ngưỡng phun')
     if r['decision'] == C.NO_SPRAY:
         return f'T{add[1:]}.'
     k, area, outcome = ((r['k_not_spray'], r['removed_cm2_not_spray'], 'hết PHUN') if r['decision'] == C.SPRAY else
                         (r['k_no_spray'], r['removed_cm2_no_spray'], 'KHÔNG PHUN'))
-    if np.isfinite(k):  # a SPRAY cell is never checked by the model here, and its estimate can be far off
-        what = (f'khoảng {int(k)} vùng 5 cm nhiều cỏ nhất' if r['decision'] == C.SPRAY else
+    if np.isfinite(k):  # the map numbers the patches of DEFER cells only; an estimate for SPRAY can be far off
+        what = (f'{"" if r["checked"] else "khoảng "}{int(k)} vùng 5 cm nhiều cỏ nhất' if r['decision'] == C.SPRAY else
                 f'{CF.patch_words(int(k))} trên bản đồ')
         text = f'Bỏ {what} ({num(area)} cm²) thì {outcome} ({tag})'
     else:
@@ -147,9 +194,10 @@ def change(r):
 
 def cell_list(cells, decision):
     """The cells with one decision, with the columns the operator reads. Areas are whole pixels of 1/16 cm^2, so four
-    decimals keep them exact."""
+    decimals keep them exact. A threshold the calibration data were too few for is left empty."""
     t = cells[cells['decision'] == decision]
-    thr = np.array([CF.thresholds_cm2(r) for _, r in t.iterrows()]).reshape(-1, 2)
+    thr = np.array([CF.thresholds_cm2(r) for _, r in t.iterrows()], dtype=float).reshape(-1, 2)
+    thr[~np.isfinite(thr)] = np.nan
     return pd.DataFrame({
         'Ô ảnh': t['tile'].to_numpy(), 'Ô số': t['cell'].to_numpy() + 1,
         'Cỏ dự đoán (cm²)': t['weed_cm2'].to_numpy().round(4),
@@ -186,10 +234,17 @@ def scope_note(kinds):
     return ' '.join(notes)
 
 
+def own_note(t):
+    """As scope_note, for thresholds a technician calibrated (a row of store.threshold_sets or store.job_cells)."""
+    return (f'Hai ngưỡng do kỹ thuật viên hiệu chỉnh với mô hình {t["model"]} (phiên bản {t["version"]}) trên '
+            f'{t["calibration"]}: {t["n_need"]} ô cần phun, {t["n_no_need"]} ô không cần phun. Đề tài chưa đánh giá thiết lập '
+            'này; hai giới hạn sai chỉ đáng tin khi ruộng đang xử lý giống dữ liệu hiệu chỉnh.')
+
+
 def explanation_note():
     """How far the sentences of change() can be trusted: the fast estimate against the model check of the reported SPRAY
-    cells (results/weeds_cfcheck)."""
-    d = pd.read_csv(C.RESULTS / 'weeds_cfcheck/cfcheck_cells.csv')
+    cells (results/<PL.CHECK_RUN>)."""
+    d = pd.read_csv(C.RESULTS / PL.CHECK_RUN / 'cfcheck_cells.csv')
     d = d[d['decision'] == C.SPRAY]
     gap = (d['k_not_spray_model'] - d['k_not_spray_estimate']).abs()
     return ('Ghi "mô hình đã chấm lại" khi đã xóa thật các vùng đó khỏi ảnh rồi chạy lại mô hình. Ghi "ước lượng nhanh" thì '
@@ -202,43 +257,66 @@ def span(tiles):
     return f'ô ảnh {tiles[0]}' if len(tiles) == 1 else f'từ ô ảnh {tiles[0]} đến ô ảnh {tiles[-1]}'
 
 
-def summary(cells, name, finished, kinds):
-    """First sheet of the Excel file: what was processed, with which settings, and what came out. (label, text) rows.
-    kinds: kind() of every tile."""
-    tiles, count = cells['tile'].unique(), cells['decision'].value_counts()
-
-    def cells_of(d):
-        n = int(count.get(d, 0))
-        return f'{n} ô ({num(n * CELL_CM2 / 1e4, 2)} m²)'
-
-    return [
-        ('Đợt bay', name),
-        ('Xử lý xong lúc', finished.strftime('%H:%M ngày %d/%m/%Y')),
-        ('Ảnh đã xử lý', f'{len(tiles)} ô ảnh 1,5 m × 1,5 m ({num(len(tiles) * TILE_M2, 2)} m²), {span(tiles)}'),
-        (C.DECISION_VI[C.DEFER], cells_of(C.DEFER) + f', người ra kiểm tra rồi ghi vào cột "{ANSWER}"'),
-        (C.DECISION_VI[C.SPRAY], cells_of(C.SPRAY)),
-        (C.DECISION_VI[C.NO_SPRAY], cells_of(C.NO_SPRAY)),
-        ('Cách đánh số ô', f'ô vuông 50 cm, số 1–{CELLS_PER_TILE} trong mỗi ô ảnh, từ trái sang phải, trên xuống dưới '
-                           '(xem bản đồ của ô ảnh)'),
-        ('Khi nào cần phun', f'cỏ che từ {num(TAU * CELL_CM2)} cm² trở lên trong ô ({F.pct(TAU)} diện tích ô)'),
-        ('Mô hình tìm cỏ', f'DeepLabv3+ do tác giả WeedsGalore công bố ({PL.MODEL_NAME}), ảnh 5 dải'),
-        ('Hai ngưỡng', f'conformal, để bỏ sót không quá {F.pct(C.ALPHA, 0)} số ô cần phun và phun nhầm không quá '
-                       f'{F.pct(C.BETA, 0)} số ô không cần phun'),
-        ('Phạm vi', scope_note(kinds)),
-        ('Đổi gì thì quyết định đổi', explanation_note()),
-    ]
+def when(t):
+    """A time of the database (ISO text) or a datetime, for people."""
+    return (datetime.fromisoformat(t) if isinstance(t, str) else t).strftime('%H:%M ngày %d/%m/%Y')
 
 
-def workbook(cells, rows):
-    """The Excel file as bytes: the summary (rows: label, text), then one sheet per decision, the cells to check first
-    with an empty column for the inspector's answer (a drop-down list). Set up to be printed: landscape, one page wide,
-    the header on every page."""
+def flight_name(field, flown_on):
+    return field + (f', bay ngày {C.date_vi(flown_on)}' if flown_on else '')
+
+
+def cells_and_area(decisions, d):
+    n = int((np.asarray(decisions) == d).sum())
+    return f'{n} ô ({num(n * CELL_CM2 / 1e4, 2)} m²)'
+
+
+def spray_from(tau):
+    """When a cell needs spraying, in words."""
+    return ('có cỏ là cần phun' if tau == C.ANY_WEED else
+            f'cỏ che từ {num(tau * CELL_CM2)} cm² trở lên trong ô ({100 * tau:g}% diện tích ô)'.replace('.', ','))
+
+
+def settings_rows(name, started, tiles, kinds, own):
+    """What was processed and with which settings: (label, text) rows at the head and at the foot of a first sheet.
+    kinds: kind() of every tile; own: the thresholds a technician calibrated (own_note), None for the project's."""
+    t = own if own is not None else PROJECT
+    model = (f'DeepLabv3+ do tác giả WeedsGalore công bố ({PL.MODEL_NAME}), ảnh 5 dải' if own is None else
+             f'{own["model"]} (phiên bản {own["version"]}), ảnh 5 dải')
+    return ([('Đợt bay', name),
+             ('Bắt đầu xử lý lúc', when(started)),
+             ('Ảnh đã xử lý', f'{len(tiles)} ô ảnh 1,5 m × 1,5 m ({num(len(tiles) * TILE_M2, 2)} m²), {span(tiles)}')],
+            [('Cách đánh số ô', f'ô vuông 50 cm, số 1–{CELLS_PER_TILE} trong mỗi ô ảnh, từ trái sang phải, trên xuống dưới '
+                                '(xem bản đồ của ô ảnh)'),
+             ('Khi nào cần phun', spray_from(t['tau'])),
+             ('Mô hình tìm cỏ', model),
+             ('Hai ngưỡng', f'conformal, để bỏ sót không quá {F.pct(t["alpha"], 0)} số ô cần phun và phun nhầm không quá '
+                            f'{F.pct(t["beta"], 0)} số ô không cần phun'),
+             ('Phạm vi', scope_note(kinds) if own is None else own_note(own))])
+
+
+def summary(cells, name, started, kinds, own=None):
+    """First sheet of the list of cells: settings_rows and what came out."""
+    head, foot = settings_rows(name, started, cells['tile'].unique(), kinds, own)
+    d = cells['decision']
+    return head + [
+        (C.DECISION_VI[C.DEFER], cells_and_area(d, C.DEFER) + f', người ra kiểm tra rồi ghi vào cột "{ANSWER}"'),
+        (C.DECISION_VI[C.SPRAY], cells_and_area(d, C.SPRAY)),
+        (C.DECISION_VI[C.NO_SPRAY], cells_and_area(d, C.NO_SPRAY)),
+    ] + foot + [('Đổi gì thì quyết định đổi', explanation_note())]
+
+
+def _excel(rows, sheets):
+    """An Excel file as bytes: a first sheet of (label, text) rows, then sheets of (title, header colour, column widths,
+    table, whether its last column takes the inspector's answer from a drop-down list). Set up to be printed: landscape,
+    one page wide, the header on every page."""
     from openpyxl import Workbook
     from openpyxl.styles import Alignment, Font, PatternFill
     from openpyxl.worksheet.datavalidation import DataValidation
 
     def write(ws, row, col, value):
-        c = ws.cell(row, col, value)
+        value = value.item() if isinstance(value, np.generic) else value
+        c = ws.cell(row, col, None if isinstance(value, float) and np.isnan(value) else value)
         text = isinstance(value, str)
         c.alignment = Alignment(wrap_text=True, vertical='top', horizontal='left' if text else 'center')
         if text:
@@ -261,30 +339,110 @@ def workbook(cells, rows):
         write(ws, i, 1, label).font = Font(bold=True)
         write(ws, i, 2, text)
     page_setup(ws)
-    for d in (C.DEFER, C.SPRAY, C.NO_SPRAY):
-        t = cell_list(cells, d)
-        if d == C.DEFER:
-            t[ANSWER] = None
-        ws = wb.create_sheet(C.DECISION_VI[d])
-        for j, (name, width) in enumerate(zip(t.columns, (20, 8, 13, 15, 13, 78, 22)), 1):
+    for title, colour, widths, t, asks in sheets:
+        ws = wb.create_sheet(title)
+        for j, (name, width) in enumerate(zip(t.columns, widths), 1):
             c = write(ws, 1, j, name)
-            c.font, c.fill = Font(bold=True, color='FFFFFF'), PatternFill('solid', fgColor=C.DECISION_COLOR[d][1:])
+            c.font, c.fill = Font(bold=True, color='FFFFFF'), PatternFill('solid', fgColor=colour[1:])
             ws.column_dimensions[c.column_letter].width = width
         for i, r in enumerate(t.itertuples(index=False), 2):
             for j, v in enumerate(r, 1):
-                write(ws, i, j, v.item() if isinstance(v, np.generic) else v)
-        if d == C.DEFER and len(t):
+                write(ws, i, j, v)
+        if asks and len(t):
             spray, no_spray = C.DECISION_VI[C.SPRAY], C.DECISION_VI[C.NO_SPRAY]
             answer = DataValidation(type='list', formula1=f'"{spray},{no_spray}"', allow_blank=True, showErrorMessage=True,
                                     errorTitle='Chưa ghi được', error=f'Chọn {spray} hoặc {no_spray} trong danh sách.')
             ws.add_data_validation(answer)
-            answer.add(f'G2:G{len(t) + 1}')
+            column = ws.cell(1, len(t.columns)).column_letter
+            answer.add(f'{column}2:{column}{len(t) + 1}')
         ws.freeze_panes = 'A2'
         ws.print_title_rows = '1:1'
         page_setup(ws)
     buf = io.BytesIO()
     wb.save(buf)
     return buf.getvalue()
+
+
+def workbook(cells, rows):
+    """The list of cells to take to the field: the summary (rows: label, text), then one sheet per decision, the cells to
+    check first with an empty column for the inspector's answer."""
+    sheets = []
+    for d in (C.DEFER, C.SPRAY, C.NO_SPRAY):
+        t = cell_list(cells, d)
+        if d == C.DEFER:
+            t[ANSWER] = None
+        sheets.append((C.DECISION_VI[d], C.DECISION_COLOR[d], (20, 8, 13, 15, 13, 78, 22), t, d == C.DEFER))
+    return _excel(rows, sheets)
+
+
+# ---------------------------------------------------------------- the final spray map, from the database
+
+def final_cells(cells):
+    """The cells of a job (store.job_cells) with the decision in force as 'decision' and the system's as 'system'. Refused
+    while a cell is still DEFER: the map would leave the operator without an answer there."""
+    still = int((cells['final'] == C.DEFER).sum())
+    if still:
+        raise ValueError(f'Còn {still} ô {C.DECISION_VI[C.DEFER]} chưa có người quyết định, nên chưa lập được bản đồ phun cuối '
+                         'cùng.')
+    return cells.assign(system=cells['decision'], decision=cells['final'])
+
+
+def own_thresholds(cells):
+    """The technician's thresholds behind the cells of a job, None when they are the project's."""
+    t = cells.iloc[0]
+    return None if is_project(t) else t
+
+
+def job_kinds(cells, ids):
+    """kind() of every tile of a job. ids: the tiles of each split of the dataset."""
+    split = {t: s for s, tiles in ids.items() for t in tiles}
+    first = cells.drop_duplicates('tile')
+    return [kind(t, split.get(t) if f.startswith(f'{ST.DATASET}:') else None)
+            for t, f in zip(first['tile'], first['bands_file'])]
+
+
+def stored_bands(bands_file):
+    """The uint16 bands of a tile of the database (store.save_tile)."""
+    source, _, tile = bands_file.partition(':')
+    if source == ST.DATASET:
+        return C.read_bands(tile)[0]
+    return PL.read_band_files([(bands_file, (ST.FOLDER / bands_file).read_bytes())])[0]
+
+
+def _who(cells):
+    return [f'{r["by"]} ({ST.ROLE_VI[r["role"]].lower()})' if isinstance(r['by'], str) else 'Hệ thống'
+            for _, r in cells.iterrows()]
+
+
+def log_list(log):
+    """The log of a job (store.job_log) for people."""
+    return pd.DataFrame({
+        'Lúc': [when(t) for t in log['checked_at']], 'Ô ảnh': log['tile'].to_numpy(), 'Ô số': log['cell'].to_numpy() + 1,
+        'Hệ thống': [C.DECISION_VI[d] for d in log['decision']], 'Người ghi': [C.DECISION_VI[d] for d in log['result']],
+        'Ai ghi': _who(log), 'Ghi chú': log['note'].to_numpy()})
+
+
+def final_workbook(cells, log, name, started, kinds, own=None):
+    """The final spray map as an Excel file: a summary, the cells to spray, the cells not to spray, and the log of what
+    people decided. cells: final_cells."""
+    head, foot = settings_rows(name, started, cells['tile'].unique(), kinds, own)
+    d, system, people = cells['decision'], cells['system'], cells['by'].notna()
+    asked, changed = system == C.DEFER, people & (system != C.DEFER) & (d != system)
+    rows = head + [
+        (C.DECISION_VI[C.SPRAY], cells_and_area(d, C.SPRAY)),
+        (C.DECISION_VI[C.NO_SPRAY], cells_and_area(d, C.NO_SPRAY)),
+        ('Người quyết định', f'{int(asked.sum())} ô hệ thống để CHƯA CHẮC; {int(changed.sum())} ô khác được người vận hành đổi '
+                             'quyết định (xem sheet "Nhật ký")'),
+    ] + foot
+    sheets = []
+    for k in (C.SPRAY, C.NO_SPRAY):
+        t = cells[d == k]
+        sheets.append((C.DECISION_VI[k], C.DECISION_COLOR[k], (28, 8, 16, 40, 13), pd.DataFrame({
+            'Ô ảnh': t['tile'].to_numpy(), 'Ô số': t['cell'].to_numpy() + 1,
+            'Hệ thống': [C.DECISION_VI[v] for v in t['system']], 'Ai quyết định': _who(t),
+            'Cỏ dự đoán (cm²)': t['weed_cm2'].to_numpy().round(4)}), False))
+    sheets.append(('Nhật ký', F.INK2, (20, 28, 8, 16, 16, 40, 40), log_list(log), False))
+    return _excel(rows, sheets)
 
 
 def maps_zip(maps):

@@ -3,9 +3,9 @@
   .venv/Scripts/streamlit run demo/app.py        (from the repo root; then open http://localhost:8501)
 
 Needs the dataset zip (data/weedsgalore/) and the unpacked Colab results (results/, including probs_*.npz and
-xai_maps.npz, which are not in git). Nothing is trained here. The two pages under "Chạy thử hệ thống" run the authors'
-model on this machine's CPU; the others read results/ and recompute decisions from the saved probability maps with
-src.weeds.
+xai_maps.npz, which are not in git). Nothing is trained here. The pages under "Chạy thử hệ thống" are the system itself:
+they run the segmentation model on this machine's CPU and keep flights, decisions and what people decide in a database
+(demo/store.py). The others read results/ and recompute decisions from the saved probability maps with src.weeds.
 """
 import sys
 from pathlib import Path
@@ -26,6 +26,8 @@ pages = {
         st.Page('views/pipeline.py', title='Từ ảnh đến quyết định', icon=':material/play_circle:',
                 default=True),
         st.Page('views/flight.py', title='Xử lý cả đợt bay', icon=':material/flight:', url_path='dot-bay'),
+        st.Page('views/review.py', title='Kiểm tra và lập bản đồ phun', icon=':material/how_to_reg:', url_path='kiem-tra'),
+        st.Page('views/settings.py', title='Mô hình và hai ngưỡng', icon=':material/tune:', url_path='nguong'),
     ],
     'Kết quả đánh giá trên tập kiểm tra': [
         st.Page('views/overview.py', title='Tổng quan kết quả', icon=':material/home:', url_path='tong-quan'),

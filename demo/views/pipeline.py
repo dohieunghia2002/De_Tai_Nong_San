@@ -42,7 +42,7 @@ def segment(x):
 
 @st.cache_data(max_entries=16, show_spinner=False)
 def check_cell(x, row):
-    return PL.model_check(ui.model(), x, pd.Series(row))
+    return PL.model_check(ui.model(), x, segment(x)[0], pd.Series(row))
 
 
 @st.cache_data(max_entries=16, show_spinner=False)
@@ -246,7 +246,7 @@ n_cell_patches = (CELL // C.PATCH) ** 2
 # request. Whatever is available is fetched before the explanation is written, so the sentences, the figure and the
 # check below always state the same numbers: checked by the model when there is a check, else the fast estimate.
 reported = thr['how'] == 'crossfit'
-cf_cells, cf_steps = ui.explanation_cells()
+cf_cells, cf_steps = ui.explanation_cells(PL.CHECK_RUN)
 colab_cf = cf_cells[(cf_cells['tile'] == tile_id) & (cf_cells['cell'] == k)] if reported else cf_cells.iloc[:0]
 colab_cf = colab_cf.iloc[0] if len(colab_cf) and int(colab_cf.iloc[0]['decision']) == decision else None
 xai = ui.xai_cells()
@@ -332,13 +332,13 @@ def check_message(res, how):
 if decision != C.NO_SPRAY:
     st.subheader('Kiểm chứng lời giải thích bằng mô hình')
     st.markdown('Ước lượng nhanh chỉ trừ số điểm ảnh cỏ của các vùng bị bỏ. Muốn chắc, **xóa thật** các vùng đó khỏi '
-                'ảnh (thay bằng đất trống) rồi cho mô hình chấm lại từng bước.')
+                'ảnh (thay bằng vùng toàn đất gần nhất trong ô ảnh) rồi cho mô hình chấm lại từng bước.')
     if checked is not None:
         if np.isfinite([k_not_v, k_no_v]).all():
             ui.figure('removal_curve', checked, check_steps, width='content')
         st.success(check_message(checked, check_source), icon=':material/verified:')
         if colab_cf is not None:
-            st.caption('Nguồn: `results/weeds_cfcheck/` (cùng mô hình, cùng quyết định với ô này).')
+            st.caption(f'Nguồn: `results/{PL.CHECK_RUN}/` (cùng mô hình, cùng quyết định với ô này).')
     else:
         passes = PL.planned_passes(e)
         wait = passes * seconds

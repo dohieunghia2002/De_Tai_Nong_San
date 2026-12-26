@@ -195,6 +195,36 @@ def test_estimate_steps_follow_the_counterfactual_table():
     assert (steps['decision_model'] == C.NO_SPRAY).idxmax() == r['k_no_spray']
 
 
+def test_the_check_removes_patches_as_the_validation_tiles_chose():
+    chosen = C.read_json(C.RESULTS / 'weeds_fake_edges/summary.json')['chosen_on_val']
+    assert PL.REMOVAL == chosen == C.read_json(C.RESULTS / PL.CHECK_RUN / 'cfcheck_config.json')['fill']
+
+
+def test_the_model_check_fills_removed_patches_with_the_nearest_soil(monkeypatch):
+    """The model sees weed where R is high and maize where G is high; every patch of the tile has its own NIR value."""
+    import torch
+    x = np.full((5, 600, 600), 10000, np.uint16)
+    x[3] = np.kron(np.arange(900).reshape(30, 30) + 1, np.ones((20, 20))).astype(np.uint16)
+    x[0, :20, :20] = 60000   # weed in patch 0, maize in patch 1; the nearest soil patch of 0 is the one below it (30)
+    x[1, :20, 20:40] = 60000
+    seen = []
+
+    def model(t):
+        seen.append(t.clone())
+        weed, maize = t[:, 0] > 0.5, t[:, 1] > 0.5
+        return 20.0 * torch.stack([~weed & ~maize, maize, weed], 1).float()
+
+    probs = PL.segment(model, x)[0]
+    row = {'cell': 0, 'decision': C.SPRAY, 'lam_lo': 0.001, 'lam_hi': 0.001}
+    seen.clear()
+    _, res, passes, _ = PL.model_check(model, x, probs, row)
+    assert res['k_not_spray_model'] == res['k_no_spray_model'] == 1 and passes == 3
+    edited = seen[1][0]  # the first image of the first batch after the unedited map: patch 0 removed
+    want = PL.to_tensor(x)
+    want[:, :20, :20] = want[:, 20:40, :20].clone()
+    assert torch.equal(edited, want)
+
+
 @needs_model
 def test_model_on_cpu_reproduces_the_colab_map():
     """The authors' model run here (float32, CPU) gives the Colab map (float16, GPU) up to rounding, and the same

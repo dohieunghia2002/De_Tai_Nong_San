@@ -106,11 +106,80 @@ def need_model():
             st.stop()
 
 
-@st.cache_resource(show_spinner='Đang nạp mô hình phân vùng…')
-def model():
-    """The authors' model on this machine's CPU, loaded once for every page that runs it."""
+@st.cache_resource(show_spinner='Đang nạp mô hình phân vùng…', max_entries=2)
+def model(weights_file=None, version=None):
+    """A segmentation model on this machine's CPU, loaded once for every page that runs it: the authors' model, or a file
+    of the checkpoint folder that must still have the content (version) it had when its thresholds were calibrated."""
+    import calibration as CAL
     import pipeline as PL
-    return PL.load_model()
+    if weights_file is None:
+        return PL.load_model()
+    path = PL.CKPT_DIR / weights_file
+    if version is not None and (not path.exists() or CAL.version(path) != version):
+        raise ValueError(f'File trọng số `{weights_file}` không còn, hoặc đã bị thay bằng file khác từ khi hiệu chỉnh hai '
+                         'ngưỡng. Kỹ thuật viên phải hiệu chỉnh lại')
+    return PL.load_model(path)
+
+
+@st.cache_data(show_spinner=False)
+def _weights_version(path, modified):
+    import calibration as CAL
+    return CAL.version(path)
+
+
+def weights_version(path):
+    """calibration.version, read again only when the file changes."""
+    return _weights_version(str(path), path.stat().st_mtime_ns)
+
+
+def project_model_id():
+    """The row of the authors' model in the database."""
+    import pipeline as PL
+    import store as ST
+    return ST.add_model(PL.MODEL_NAME, weights_version(PL.CKPT), PL.CKPT.name, C.test_iou(C.MAIN_MODEL)['miou'])
+
+
+def thresholds_label(t):
+    """A row of store.threshold_sets in one line, for a select box."""
+    when = f'{t["computed_at"][8:10]}/{t["computed_at"][5:7]}/{t["computed_at"][:4]}'
+    return (f'{t["model"]}, τ = {tau_text(t["tau"])}, bỏ sót ≤ {pct(t["alpha"], 0)}, phun nhầm ≤ {pct(t["beta"], 0)}, hiệu chỉnh '
+            f'ngày {when} trên {t["calibration"]}')
+
+
+def lasting_selectbox(label, options, key, format_func):
+    """A select box whose choice outlives a change of the options' texts and a visit to another page. (A plain one falls
+    back to its first option when a text changes, for example the number of cells still open.)"""
+    choice = st.session_state.get(key, st.session_state.get(f'{key}_last'))
+    st.session_state[key] = choice if choice in options else options[0]
+    st.session_state[f'{key}_last'] = st.selectbox(label, options, key=key, format_func=format_func)
+    return st.session_state[f'{key}_last']
+
+
+def current_user():
+    """Who is using the page: a select box over the users of the database, and a form to add one. Stops the page until
+    there is one. The system runs on one machine, without passwords: the name is for the log."""
+    import store as ST
+    people = ST.users()
+    ids = people['id'].tolist()
+    if ids:
+        if 'user_added' in st.session_state:
+            st.session_state['user'] = st.session_state.pop('user_added')
+        text = {i: f'{n} · {ST.ROLE_VI[r]}' for i, n, r in people.itertuples(index=False)}
+        chosen = lasting_selectbox('Người đang dùng', ids, 'user', text.get)
+    with st.expander('Thêm người dùng', expanded=not ids, icon=':material/person_add:'), st.form('add_user', border=False):
+        name = st.text_input('Họ tên')
+        role = st.selectbox('Vai trò', list(ST.ROLE_VI), format_func=ST.ROLE_VI.get)
+        if st.form_submit_button('Thêm'):
+            try:
+                st.session_state['user_added'] = ST.add_user(name, role)
+            except ValueError as e:
+                st.error(str(e))
+            else:
+                st.rerun()
+    if not ids:
+        st.info('Thêm người dùng đầu tiên để bắt đầu: hệ thống ghi lại ai quyết định ô nào.', icon=':material/person:')
+        st.stop()
+    return people.set_index('id').loc[chosen].to_dict() | {'id': chosen}
 
 
 def model_picker(key='model', label='Mô hình phân vùng', models=None, help=None):
@@ -194,8 +263,8 @@ def saved_metrics(key):
 
 
 @st.cache_data(show_spinner=False)
-def explanation_cells():
-    return C.explanation_cells()
+def explanation_cells(run='weeds_cfcheck'):
+    return C.explanation_cells(run)
 
 
 @st.cache_data(show_spinner=False)

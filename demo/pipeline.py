@@ -34,6 +34,9 @@ CKPT_ZIP = CKPT_DIR / 'ckpts.zip'
 CKPT = CKPT_DIR / f'{MODEL_NAME}.pth'
 CELL = C.PRIMARY['cell_size']
 TAU = C.PRIMARY['tau']
+# what the model check puts in place of a removed patch, and the Colab run of the test tiles that used it: the removal
+# that raised s less on the validation tiles (chosen_on_val of results/weeds_fake_edges/summary.json; 26/12/2026)
+REMOVAL, CHECK_RUN = 'nearest_soil_patch', 'weeds_cfcheck_soilpatch'
 IG_STEPS = 32                           # as the Colab run (results/weeds_xai/xai_config.json)
 MAX_PIXELS = 4000 * 4000                # refuse larger images before decoding them
 MAX_ZIP_BYTES = 200 * 2 ** 20           # uncompressed size of an uploaded zip, checked before reading it
@@ -63,10 +66,21 @@ def extract_checkpoint(zip_path=CKPT_ZIP, out=CKPT):
 
 
 def load_model(path=CKPT):
-    """The authors' model in evaluation mode on CPU, loaded with weights_only (a third-party file)."""
+    """A 5-band, 3-class DeepLabv3+ in evaluation mode on CPU: a checkpoint of the authors, or weights of this project's
+    training (best.pt or last.pt of src.weeds.train). Loaded with weights_only (a third-party file); raises ValueError
+    with a message for the page when the file holds anything else."""
     import torch
-    from src.weeds.authors import load_checkpoint
-    model = load_checkpoint(path, len(C.BANDS), 3, torch.device('cpu'))
+    from src.weeds.authors import rename_state_dict
+    from src.weeds.model import DeepLabV3Plus
+    model = DeepLabV3Plus(len(C.BANDS), 3, pretrained_backbone=False)
+    try:
+        weights = torch.load(path, map_location='cpu', weights_only=True)
+        weights = weights.get('model', weights)
+        model.load_state_dict(weights if 'stem.0.weight' in weights else rename_state_dict(weights))
+    except Exception as e:  # not a PyTorch file, another network, other bands or classes: many types
+        raise ValueError(f'File `{Path(path).name}` không phải trọng số DeepLabv3+ cho ảnh 5 dải và 3 lớp '
+                         f'({type(e).__name__}).') from e
+    model.eval()
     for p in model.parameters():
         p.requires_grad_(False)
     return model
@@ -92,12 +106,21 @@ def soil_baseline():
     return np.array(C.read_json(C.RESULTS / 'weeds_xai/soil_baseline.json')['values'], dtype=np.float32)
 
 
+def removal_image(x, probs):
+    """What the model check puts in place of a removed patch of tile x (REMOVAL): the nearest patch of the tile in which
+    the model, by its map probs (class, H, W), sees no maize and no weed; bare soil when the tile has none."""
+    import torch
+    from src.weeds.explain import removal_fill
+    return removal_fill(to_tensor(x), torch.from_numpy(soil_baseline()), torch.from_numpy(probs.argmax(0)), C.PATCH,
+                        REMOVAL)[0]
+
+
 # ---------------------------------------------------------------- input
 
-def unpack_zips(files):
-    """Replace every uploaded .zip by the .png files inside it (read in memory, never extracted to disk; names reduced
-    to their last part). The total uncompressed size is checked before anything is read. Raises ValueError with a
-    message for the page when a zip is too large or cannot be read."""
+def unpack_zips(files, wanted=BAND_FILE):
+    """Replace every uploaded .zip by the files inside it whose name matches wanted, the band images (read in memory,
+    never extracted to disk; names reduced to their last part). The total uncompressed size is checked before anything
+    is read. Raises ValueError with a message for the page when a zip is too large or cannot be read."""
     out = []
     for name, data in files:
         if not name.lower().endswith('.zip'):
@@ -105,9 +128,9 @@ def unpack_zips(files):
             continue
         try:
             with zipfile.ZipFile(io.BytesIO(data)) as zf:
-                # only band files: a zip may also hold a label image, or the '__MACOSX/._*' metadata macOS adds
+                # only what is wanted: a zip of bands may also hold a label image, or the '__MACOSX/._*' metadata macOS adds
                 members = [i for i in zf.infolist() if not i.is_dir() and '__MACOSX' not in i.filename
-                           and not Path(i.filename).name.startswith('._') and BAND_FILE.match(Path(i.filename).name)]
+                           and not Path(i.filename).name.startswith('._') and wanted.match(Path(i.filename).name)]
                 too_large = sum(i.file_size for i in members) > MAX_ZIP_BYTES
                 if not too_large:
                     out += [(Path(i.filename).name, zf.read(i)) for i in members]
@@ -239,9 +262,9 @@ def estimate_steps(p_crop, p_weed, cell_idx, lam_lo, lam_hi, cell=CELL):
 CHECK_BATCH = 2  # images per forward call of the check: CPU time grows with the images, so this only saves overhead
 
 
-def model_check(model, x, row, batch=CHECK_BATCH):
+def model_check(model, x, probs, row, batch=CHECK_BATCH):
     """Rescore the tile with the model after removing the cell's ranked patches one by one (the Colab check of
-    src.weeds.counterfactual_check, here on CPU). The scan stops as soon as the model gives NO_SPRAY and both estimates
+    src.weeds.counterfactual_check, here on CPU). probs: the model's map of x, which gives the removal_image. The scan stops as soon as the model gives NO_SPRAY and both estimates
     are reached (extra=0: the Colab run scanned 2 patches more, for its statistics only). row: a decide_tile row.
     Returns (steps, cell result, forward passes, seconds)."""
     import torch
@@ -249,7 +272,7 @@ def model_check(model, x, row, batch=CHECK_BATCH):
     t0 = time.perf_counter()
     cells = pd.DataFrame([{'cell': int(row['cell']), 'decision': int(row['decision']), 'lam_lo': row['lam_lo'],
                            'lam_hi': row['lam_hi']}])
-    steps, result, passes = verify_tile(model, to_tensor(x), torch.from_numpy(soil_baseline()), cells, CELL,
+    steps, result, passes = verify_tile(model, to_tensor(x), removal_image(x, probs), cells, CELL,
                                         batch=batch, extra=0, amp=False)
     return pd.DataFrame(steps), result[0], passes, time.perf_counter() - t0
 

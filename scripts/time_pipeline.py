@@ -7,7 +7,8 @@ Per-tile steps, with the functions the demo's pipeline page runs (demo/pipeline.
   decide   cell scores and the three-level decision of the 9 cells (thresholds already calibrated);
   explain  the fast counterfactual estimate of every cell, from the model's maps alone (no model run);
 and, for DEFER cells only, check: the model rescores the tile with the cell's ranked patches removed
-(src.weeds.counterfactual_check, as the demo's button runs it).
+(src.weeds.counterfactual_check, as the demo's button runs it; when cpu.json was measured, on 12/12/2026, removed
+patches were bare soil, and one of the 7 cells needed 2 images more than now).
 One-time steps, timed once: loading the model, and calibrating the thresholds from the saved test maps.
 
 The first tile is a warm-up (the first forward pass allocates memory) and is reported apart. Per hectare: the median
@@ -63,7 +64,7 @@ def run_tile(model, tile, test_cells, fold_of):
     thr = PL.thresholds(tile, 'test', test_cells, fold_of)  # calibrated before the flight is processed: not timed
     cells, sec['decide'] = timed(PL.decide_tile, probs[1], probs[2], None, tile, thr)
     _, sec['explain'] = timed(PL.explain_estimate, probs[1], probs[2], cells)
-    return sec, x, cells
+    return sec, x, probs, cells
 
 
 def check_defer_cells(model, test_cells, fold_of, limit):
@@ -74,11 +75,11 @@ def check_defer_cells(model, test_cells, fold_of, limit):
     for tile in dict.fromkeys(saved.loc[saved['decision'] == C.DEFER, 'tile']):
         if len(out) >= limit:
             break
-        _, x, cells = run_tile(model, tile, test_cells, fold_of)
+        _, x, probs, cells = run_tile(model, tile, test_cells, fold_of)
         for _, row in cells[cells['decision'] == C.DEFER].iterrows():
             if len(out) >= limit:
                 break
-            _, _, passes, sec = PL.model_check(model, x, row)
+            _, _, passes, sec = PL.model_check(model, x, probs, row)
             out.append({'tile': tile, 'cell': int(row['cell']), 'passes': int(passes), 'seconds': sec})
             print(f'  check {tile} cell {int(row["cell"])}: {passes} images, {sec:.1f} s', flush=True)
     return out, float((saved['decision'] == C.DEFER).mean())
@@ -108,7 +109,7 @@ def main(argv=None):
 
     rows = []
     for i, tile in enumerate(pool[:a.tiles + 1]):
-        sec, _, _ = run_tile(model, tile, test_cells, fold_of)
+        sec, *_ = run_tile(model, tile, test_cells, fold_of)
         rows.append({'tile': tile, **sec})
         print(f'  {"warm-up " if i == 0 else ""}{tile}: ' + ', '.join(f'{k} {sec[k]:.3f} s' for k in STEPS),
               flush=True)

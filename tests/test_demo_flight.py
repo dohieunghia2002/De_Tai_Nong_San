@@ -25,10 +25,17 @@ import core as C  # noqa: E402
 import figures as F  # noqa: E402
 import flight as FL  # noqa: E402
 import pipeline as PL  # noqa: E402
+import store as ST  # noqa: E402
 
 HAVE_RESULTS = C.ZIP.exists() and C.MAIN_MODEL in C.available_models()
 needs_results = pytest.mark.skipif(not HAVE_RESULTS, reason='dataset zip or saved probability maps not found')
 needs_model = pytest.mark.skipif(not (HAVE_RESULTS and PL.CKPT.exists()), reason=f'checkpoint not found: {PL.CKPT}')
+
+
+@pytest.fixture(autouse=True)
+def folder(tmp_path, monkeypatch):
+    """No test writes into the real database."""
+    monkeypatch.setattr(ST, 'FOLDER', tmp_path / 'he_thong')
 
 
 # ---------------------------------------------------------------- reading a flight
@@ -138,24 +145,27 @@ def test_the_three_flights_give_the_reported_decisions(saved_maps, monkeypatch):
 
 
 @needs_results
-def test_the_model_check_replaces_the_estimate_of_defer_cells(saved_maps, monkeypatch):
+def test_the_model_check_replaces_the_estimate_near_the_thresholds(saved_maps, monkeypatch):
+    """DEFER cells, and SPRAY cells that the estimate ends with one or two patches."""
     rep = saved_maps['reported']
     tiles = rep.loc[rep['decision'] == C.DEFER, 'tile'].unique()[:2]
     plain = run_saved(saved_maps, tiles, monkeypatch)
     asked = []
 
-    def model_check(model, x, row):
-        """The first DEFER cell changes after 3 patches; the others never do."""
+    def model_check(model, x, probs, row):
+        """The first DEFER cell changes after 3 patches, the others never do; SPRAY cells end after 2."""
+        k = 3.0 if row['decision'] == C.DEFER and C.DEFER not in [d for _, _, d in asked] else np.nan
         asked.append((x, int(row['cell']), int(row['decision'])))
-        k = 3.0 if len(asked) == 1 else np.nan
         steps = pd.DataFrame({'k': range(5), 's_estimate': np.linspace(0.0016, 0, 5)})
-        return steps, {'k_no_spray_model': k, 'patches': '7 8 9 10 11'}, 5, 0.0
+        return steps, {'k_no_spray_model': k, 'k_not_spray_model': 2.0, 'patches': '7 8 9 10 11'}, 5, 0.0
 
     monkeypatch.setattr(PL, 'model_check', model_check)
     cells = run_saved(saved_maps, tiles, monkeypatch, check=True)
     defer = cells[cells['decision'] == C.DEFER]
-    assert asked == [(t, k, C.DEFER) for t, k in zip(defer['tile'], defer['cell'])] and len(defer) >= 2
-    assert (cells['checked'] == (cells['decision'] == C.DEFER)).all() and not plain['checked'].any()
+    near = (plain['decision'] == C.SPRAY) & (plain['k_not_spray'] <= 2)
+    chosen = cells[(plain['decision'] == C.DEFER) | near]
+    assert asked == list(zip(chosen['tile'], chosen['cell'], chosen['decision'])) and len(defer) >= 2 and near.any()
+    assert (cells['checked'] == cells.index.isin(chosen.index)).all() and not plain['checked'].any()
     first, second = defer.iloc[0], defer.iloc[1]
     assert first['k_no_spray'] == 3 and first['patches'] == '7 8 9'
     assert np.isclose(first['removed_cm2_no_spray'], 0.0012 * FL.CELL_CM2)
@@ -163,18 +173,33 @@ def test_the_model_check_replaces_the_estimate_of_defer_cells(saved_maps, monkey
     assert second['patches'] == plain.loc[second.name, 'patches'] != ''  # the places to look at stay
     assert 'Bỏ 3 vùng số 1–3 trên bản đồ (3,0 cm²) thì KHÔNG PHUN (mô hình đã chấm lại); thêm' in FL.change(first)
     assert 'Bỏ hết các vùng của ô vẫn chưa KHÔNG PHUN (mô hình đã chấm lại); thêm' in FL.change(second)
-    same = cells['decision'] != C.DEFER
+    spray = cells[near].iloc[0]
+    assert spray['k_not_spray'] == 2 and spray['patches'] == '7 8'
+    assert FL.change(spray) == 'Bỏ 2 vùng 5 cm nhiều cỏ nhất (2,0 cm²) thì hết PHUN (mô hình đã chấm lại).'
+    same = ~cells.index.isin(chosen.index)
     pd.testing.assert_frame_equal(cells[same], plain[same])  # the other cells are untouched
+    # with lam_lo <= 0 no cell can become NO_SPRAY and the check would remove every patch: none is run
+    for lam_lo in (0.0, -np.inf):
+        assert not len(FL.cells_to_check(plain.assign(lam_lo=lam_lo)))
 
 
 def test_change_says_what_the_row_holds():
     row = {'checked': False, 'add_to_spray_cm2': 0.25, 'k_not_spray': 12.0, 'removed_cm2_not_spray': 1045.25,
            'k_no_spray': 1.0, 'removed_cm2_no_spray': 0.8125}
-    assert FL.change({**row, 'decision': C.NO_SPRAY}) == 'Thêm khoảng 0,3 cm² cỏ thì PHUN.'
+    assert FL.change({**row, 'decision': C.NO_SPRAY}) == ('Thêm khoảng 0,3 cm² cỏ (một hình vuông cạnh 0,5 cm) thì '
+                                                          'PHUN.')
     assert FL.change({**row, 'decision': C.SPRAY}) == ('Bỏ khoảng 12 vùng 5 cm nhiều cỏ nhất (1 045,3 cm²) thì hết PHUN '
                                                        '(ước lượng nhanh).')
     assert FL.change({**row, 'decision': C.DEFER}) == ('Bỏ vùng số 1 trên bản đồ (0,8 cm²) thì KHÔNG PHUN (ước lượng '
-                                                       'nhanh); thêm khoảng 0,3 cm² cỏ thì PHUN.')
+                                                       'nhanh); thêm khoảng 0,3 cm² cỏ (một hình vuông cạnh 0,5 cm) '
+                                                       'thì PHUN.')
+    checked = {**row, 'checked': True, 'k_not_spray': 2.0, 'removed_cm2_not_spray': 3.0}
+    assert FL.change({**checked, 'decision': C.SPRAY}) == ('Bỏ 2 vùng 5 cm nhiều cỏ nhất (3,0 cm²) thì hết PHUN (mô hình đã '
+                                                           'chấm lại).')
+    # thresholds calibrated on too few cells: no weed at all makes the cell SPRAY
+    for none in (np.inf, np.nan):
+        assert FL.change({**row, 'decision': C.NO_SPRAY, 'add_to_spray_cm2': none}) == (
+            'Thêm bao nhiêu cỏ cũng không thành PHUN, vì chưa có ngưỡng phun.')
 
 
 # ---------------------------------------------------------------- the files for the operator
@@ -238,11 +263,11 @@ def test_the_excel_file_lists_every_cell_once(saved_maps, monkeypatch):
     n = cells['decision'].value_counts()
     for d in (C.DEFER, C.SPRAY, C.NO_SPRAY):
         assert text[C.DECISION_VI[d]].startswith(f'{n[d]} ô ({FL.num(n[d] * 0.25, 2)} m²)')
-    assert text['Đợt bay'] == 'đợt thử' and text['Xử lý xong lúc'] == '09:05 ngày 13/12/2026'
+    assert text['Đợt bay'] == 'đợt thử' and text['Bắt đầu xử lý lúc'] == '09:05 ngày 13/12/2026'
     assert text['Ảnh đã xử lý'] == f'8 ô ảnh 1,5 m × 1,5 m (18,00 m²), từ ô ảnh =1+1 đến ô ảnh {tiles[-1]}'
     assert '2,5 cm²' in text['Khi nào cần phun'] and text['Phạm vi'] == FL.scope_note(['evaluated'] * 8)
     # how rough the sentences of the SPRAY sheet are: the fast estimate against the model check on Colab
-    checked = pd.read_csv(C.RESULTS / 'weeds_cfcheck/cfcheck_cells.csv').query(f'decision == {C.SPRAY}')
+    checked = pd.read_csv(C.RESULTS / PL.CHECK_RUN / 'cfcheck_cells.csv').query(f'decision == {C.SPRAY}')
     off = (checked['k_not_spray_model'] - checked['k_not_spray_estimate']).abs()
     assert (f'ở {len(checked)} ô PHUN của tập kiểm tra, số vùng ước lượng trùng với mô hình ở {(off == 0).sum()} ô, lệch nhiều '
             f'nhất {off.max():.0f} vùng') in text['Đổi gì thì quyết định đổi']
@@ -312,6 +337,21 @@ def test_tile_maps_have_everything_at_its_place(saved_maps, monkeypatch):
     assert Image.open(io.BytesIO(data)).format == 'JPEG'
 
 
+def test_the_enlarged_cell_shows_its_own_pixels_and_patches():
+    from matplotlib.patches import Rectangle
+    rgb, per_row = noise(C.TILE), C.TILE // C.PATCH
+    row = pd.Series({'cell': 5, 'decision': C.SPRAY, 'k_not_spray': 2.0, 'k_no_spray': 3.0,  # cell 5: middle row, right
+                     'patches': ' '.join(str((10 + y) * per_row + 20 + x) for y, x in ((7, 1), (2, 8), (5, 4)))})
+    for decision, k_no_spray, want in ((C.SPRAY, 3.0, [(20, 140), (160, 40)]), (C.NO_SPRAY, 3.0, []),
+                                       (C.DEFER, 3.0, [(20, 140), (160, 40), (80, 100)]),
+                                       (C.DEFER, np.nan, [(20, 140), (160, 40), (80, 100)])):
+        ax = F.cell_zoom(rgb, pd.Series({**row, 'decision': decision, 'k_no_spray': k_no_spray})).axes[0]
+        assert np.array_equal(ax.images[0].get_array(), rgb[200:400, 400:600])
+        assert [(r.get_x() + 0.5, r.get_y() + 0.5) for r in ax.patches if isinstance(r, Rectangle)] == want
+        assert [t.get_text() for t in ax.texts] == [str(n + 1) for n in range(len(want))]
+        F.plt.close(ax.figure)
+
+
 def test_labels_avoid_the_patches():
     cell = 200
     assert F._label_spot([], cell)[1] == 'top'
@@ -362,14 +402,22 @@ def test_the_procedure_states_the_real_settings_and_results():
                  f'từ {FL.num(PL.TAU * FL.CELL_CM2)} cm² trở lên (cỡ {FL.num(side)} cm × {FL.num(side)} cm)',
                  f'mỗi zip tối đa {PL.MAX_ZIP_BYTES // 2 ** 20} MB',
                  f'mỗi ô ảnh mất khoảng {FL.num(cpu["median_s_per_tile"]["total"], 0)} giây',
-                 f'mỗi ô CHƯA CHẮC thêm khoảng {FL.num(cpu["check"]["mean_s_per_defer_cell"], 0)} giây',
+                 f'các ô CHƯA CHẮC (thêm khoảng {FL.num(cpu["check"]["mean_s_per_defer_cell"], 0)} giây mỗi ô)',
+                 f'bỏ 1–{FL.CHECK_SPRAY_K} vùng cỏ 5 cm là hết PHUN (thêm khoảng {FL.num(FL.seconds_per_spray_check("cpu"), 0)} '
+                 'giây mỗi ô)',
                  f'giảm từ {no_spray["2023-05-25"]} xuống {no_spray["2023-05-30"]} (trong {len(early)} ô)',
                  f'bỏ sót {missed} trong {int(need.sum())} ô cần phun',
                  f'khoảng {FL.num(cpu["tiles_per_ha"], 0).replace(" ", ".")} ô ảnh'):
         assert part in text, part
     # what the operator opens and clicks has the same name on the page and in the Excel file
-    app, page = ((ROOT_DIR / 'demo' / f).read_text(encoding='utf-8') for f in ('app.py', 'views/flight.py'))
-    assert 'Mở trang "Xử lý cả đợt bay", chọn "Upload ảnh của đợt bay"' in text and 'Bấm nút "Chạy … ô ảnh"' in text
+    app, page, review, settings = ((ROOT_DIR / 'demo' / f).read_text(encoding='utf-8') for f in (
+        'app.py', 'views/flight.py', 'views/review.py', 'views/settings.py'))
+    for title, button, source in (('Kiểm tra và lập bản đồ phun', 'Ghi vào nhật ký', review),
+                                  ('Mô hình và hai ngưỡng', 'Hiệu chỉnh và lưu', settings)):
+        assert f'trang "{title}"' in text and f"title='{title}'" in app and f"st.title('{title}')" in source
+        assert f'bấm "{button}"' in text and f"'{button}'" in source
+    assert '2–5 là cỏ' in text and len(C.SEMANTIC_CLASSES) == 6 and '`data/he_thong/`' in text
+    assert 'Mở trang "Xử lý cả đợt bay", chọn "Upload ảnh của đợt bay"' in text and 'bấm nút "Chạy … ô ảnh"' in text
     assert "title='Xử lý cả đợt bay'" in app and "'Upload ảnh của đợt bay'" in page and "f'Chạy {len(tiles)} ô ảnh'" in page
     rows = dict(FL.summary(pd.DataFrame({'tile': ['a'], 'decision': [C.SPRAY]}), 'a', datetime(2026, 12, 14), ['outside']))
     assert 'xem dòng "Ảnh đã xử lý"' in text and 'Ảnh đã xử lý' in rows
@@ -378,22 +426,33 @@ def test_the_procedure_states_the_real_settings_and_results():
 @needs_results
 def test_the_procedure_gives_the_time_of_a_hectare_for_new_images(saved_maps):
     """New images get the thresholds calibrated on all test cells, which leave more cells DEFER than the cross-fitted
-    ones of the report: their share on the test and the val tiles, and the hours and minutes that follow from it."""
+    ones of the report: the share of DEFER cells and of SPRAY cells the model checks too, on the test and the val tiles,
+    and the hours and minutes that follow from them."""
     text = FL.PROCEDURE.read_text(encoding='utf-8')
     cpu, gpu = (C.read_json(C.RESULTS / f'weeds_timing/{f}.json') for f in ('cpu', 'colab'))
-    cells, share, hours, minutes = cpu['tiles_per_ha'] * FL.CELLS_PER_TILE, [], [], []
+    cells, share, near, hours, minutes = cpu['tiles_per_ha'] * FL.CELLS_PER_TILE, [], [], [], []
+    spray_check = {name: FL.seconds_per_spray_check(name) for name in ('cpu', 'colab')}
     for split in ('test', 'val'):
         tiles, p_crop, p_weed = C.load_probs(C.MAIN_MODEL, split)
-        defer = [PL.decide_tile(c.astype(np.float32), w.astype(np.float32), None, t,
-                                PL.thresholds(t, None, saved_maps['test_cells'], None))['decision'] == C.DEFER
-                 for t, c, w in zip(tiles, p_crop, p_weed) if C.tile_date(t) in FL.SCOPE]
-        s = np.mean(defer)
+        done = []
+        for t, c, w in zip(tiles, p_crop, p_weed):
+            if C.tile_date(t) in FL.SCOPE:
+                c, w = c.astype(np.float32), w.astype(np.float32)
+                done.append(PL.explain_estimate(c, w, PL.decide_tile(
+                    c, w, None, t, PL.thresholds(t, None, saved_maps['test_cells'], None))))
+        done = pd.concat(done, ignore_index=True)
+        s = (done['decision'] == C.DEFER).mean()
+        n = len(FL.cells_to_check(done)) / len(done) - s
         share.append(FL.num(100 * s, 0))
-        hours.append(FL.num((cpu['minutes_per_ha']['total'] + cells * s * cpu['check']['mean_s_per_defer_cell'] / 60) / 60, 0))
-        minutes.append(FL.num(gpu['batched']['pipeline_minutes_per_ha']
-                              + cells * s * gpu['check']['mean_s_per_defer_cell'] / 60, 0))
-    assert f'laptop cần khoảng {" đến ".join(hours)} giờ nếu {"–".join(share)}% số ô là CHƯA CHẮC' in text
-    assert f'(khoảng {" đến ".join(minutes)} phút cho 1 ha)' in text
+        near.append(FL.num(100 * n, 0))
+        hours.append(FL.num((cpu['minutes_per_ha']['total'] + cells * (
+            s * cpu['check']['mean_s_per_defer_cell'] + n * spray_check['cpu']) / 60) / 60, 0))
+        minutes.append(FL.num(gpu['batched']['pipeline_minutes_per_ha'] + cells * (
+            s * gpu['check']['mean_s_per_defer_cell'] + n * spray_check['colab']) / 60, 0))
+    assert (f'laptop cần khoảng {" đến ".join(hours)} giờ nếu {"–".join(share)}% số ô là CHƯA CHẮC và {"–".join(near)}% là '
+            'PHUN sát ngưỡng') in text
+    assert f'khoảng {FL.num(cpu["minutes_per_ha"]["total"] / 60, 0)} giờ nếu tắt phần chấm lại' in text
+    assert f'khoảng {" đến ".join(minutes)} phút cho 1 ha, kể cả chấm lại' in text
     size = {}  # of the five band images of every tile, as the dataset stores them
     with zipfile.ZipFile(C.ZIP) as zf:
         for i in zf.infolist():
@@ -431,9 +490,9 @@ def page(saved_maps, monkeypatch):
         c, w = (m[k][row_of.get(hash(x.tobytes()), 0)].astype(np.float32) for k in ('p_crop', 'p_weed'))
         return np.stack([1 - c - w, c, w]), 0.0
 
-    def model_check(model, x, row):
+    def model_check(model, x, probs, row):
         steps = pd.DataFrame({'k': [0, 1], 's_estimate': [row['s'], 0.0]})
-        return steps, {'k_no_spray_model': 1.0, 'patches': row['patches']}, 1, 0.0
+        return steps, {'k_no_spray_model': 1.0, 'k_not_spray_model': 1.0, 'patches': row['patches']}, 1, 0.0
 
     def download_button(self, label, data, file_name, *args, **kwargs):
         seen[label] = data, file_name
@@ -441,10 +500,11 @@ def page(saved_maps, monkeypatch):
 
     monkeypatch.setattr(PL, 'segment', segment)
     monkeypatch.setattr(PL, 'model_check', model_check)
-    monkeypatch.setattr(ui, 'model', lambda: None)
+    monkeypatch.setattr(ui, 'model', lambda *args: None)
+    monkeypatch.setattr(ui, 'project_model_id', lambda: ST.add_model(PL.MODEL_NAME, 'thu', PL.CKPT.name, 82.9))
     monkeypatch.setattr(ui, 'need_model', lambda: None)
     monkeypatch.setattr(ui, 'band_limits', lambda: ([0.0] * 5, [20000.0] * 5))  # the real ones take 15 s to compute
-    monkeypatch.setattr(ui, 'figure', lambda name, panels, **kwargs: seen.update({name: panels}))
+    monkeypatch.setattr(ui, 'figure', lambda name, *args, **kwargs: seen.update({name: args[0]}))
     monkeypatch.setattr(st, 'image', lambda data: seen.update(map=data))
     monkeypatch.setattr(DeltaGenerator, 'download_button', download_button)
     # the page's own file: demo/app.py would first open the single-tile page and leave these maps in its cache
@@ -635,7 +695,7 @@ def test_page_processes_flights():
     assert said(at.caption, 'Trùng quyết định đã báo cáo ở 72/72 ô')
     assert not any(b.label.startswith('Chạy') for b in at.button)
     # the cells to check: the patches the Colab check found, now from this machine
-    colab = pd.read_csv(C.RESULTS / 'weeds_cfcheck/cfcheck_cells.csv').merge(
+    colab = pd.read_csv(C.RESULTS / PL.CHECK_RUN / 'cfcheck_cells.csv').merge(
         cells[cells['decision'] == C.DEFER], on=['tile', 'cell'], suffixes=('_colab', ''))
     assert len(colab) == (rep['decision'] == C.DEFER).sum() and colab['checked'].all()
     assert (colab['k_no_spray'] == colab['k_no_spray_model']).all()

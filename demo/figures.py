@@ -246,7 +246,8 @@ def _label_spot(boxes, cell):
 
 def flight_tile(rgb, cells):
     """The map of one tile for the field: cells tinted by decision and numbered as in the Excel list, with, on DEFER
-    cells, the patches the inspector should look at first. cells: rows of demo/flight.py run_tile."""
+    cells, the patches the inspector should look at first. cells: rows of demo/flight.py run_tile, or of its final_cells,
+    where 'by' names the person who decided a cell."""
     cell, per_row = C.PRIMARY['cell_size'], C.TILE // C.PRIMARY['cell_size']
     dec = cells['decision'].to_numpy()
     fig, ax = plt.subplots(figsize=(7.6, 8.1), dpi=DPI)
@@ -258,8 +259,9 @@ def flight_tile(rgb, cells):
         boxes = CF.patch_boxes(r) if r['decision'] == C.DEFER else []
         y, va = _label_spot(boxes, cell)
         area = C.fixed_half_up(r['weed_cm2'], 1, grouping=True).replace(',', ' ').replace('.', ',')
+        why = 'người quyết định' if isinstance(r.get('by'), str) else f'{area} cm² cỏ dự đoán'
         ax.text((col + 0.5) * cell, (row + y) * cell, f'ô {int(r["cell"]) + 1}: {C.DECISION_VI[int(r["decision"])]}\n'
-                f'{area} cm² cỏ dự đoán', ha='center', va=va, fontsize=10, color='white', fontweight='bold',
+                f'{why}', ha='center', va=va, fontsize=10, color='white', fontweight='bold',
                 path_effects=HALO, linespacing=1.4, zorder=0.9)  # under the patches: a patch is never hidden by the text
         CF.draw_patches(ax, [(col * cell + x, row * cell + y0) for x, y0 in boxes], len(boxes), len(boxes),
                         number=len(boxes) <= CF.NUMBERED)
@@ -270,6 +272,24 @@ def flight_tile(rgb, cells):
     clean(ax)
     fig.subplots_adjust(left=0.01, right=0.99, top=0.93, bottom=0.03)
     legend_patches(fig, DECISION_LEGEND, y=0.025, fontsize=11)
+    return fig
+
+
+def cell_zoom(rgb, r):
+    """One cell enlarged, with the patches its explanation names (r: a row of demo/flight.py run_tile): the first k ones
+    of the row, numbered when they are few."""
+    cell = C.PRIMARY['cell_size']
+    row, col = divmod(int(r['cell']), C.TILE // cell)
+    k = r['k_not_spray'] if r['decision'] == C.SPRAY else r['k_no_spray']
+    boxes = [] if r['decision'] == C.NO_SPRAY or not r['patches'] else CF.patch_boxes(r)
+    boxes = boxes[:int(k)] if np.isfinite(k) else boxes
+    fig, ax = plt.subplots(figsize=(4.6, 4.9), dpi=DPI)
+    ax.imshow(np.asarray(rgb)[row * cell:(row + 1) * cell, col * cell:(col + 1) * cell])
+    CF.draw_patches(ax, boxes, len(boxes), len(boxes), number=len(boxes) <= CF.NUMBERED)
+    ax.set_title(f'Ô {int(r["cell"]) + 1} phóng to (50 cm × 50 cm)' + (
+        '\nkhung trắng: vùng 5 cm mà lời giải thích chỉ ra' if boxes else ''), fontsize=11, color=INK2)
+    clean(ax)
+    fig.subplots_adjust(left=0.01, right=0.99, top=0.9, bottom=0.01)
     return fig
 
 

@@ -21,7 +21,7 @@ st.markdown(
     '1. **Vì sao**: lượng cỏ máy thấy trong ô so với hai ngưỡng.\n'
     '2. **Đổi gì thì quyết định đổi** (giải thích phản thực): bỏ những vùng cỏ 5 cm × 5 cm nào thì ô hết PHUN. Số vùng '
     'ghi ở đây **đã được kiểm chứng**: xóa đúng các vùng đó khỏi ảnh (thay bằng đất trống) rồi cho mô hình chấm lại '
-    '(chạy trên Colab).\n'
+    '(chạy trên Colab). Các trang chạy hệ thống thay bằng vùng toàn đất gần nhất trong ô ảnh, nên số vùng ở đó có thể khác.\n'
     '3. **Dải phổ nào quan trọng**: Integrated Gradients (IG; Sundararajan và cộng sự, ICML 2017) so với ảnh đất trống.\n\n'
     f'Có cho mô hình chính và thiết lập chính của báo cáo (ô {ui.num(CELL * C.GSD_CM)} cm, τ = '
     f'{ui.tau_text(C.PRIMARY["tau"])}, α = {ui.pct(C.ALPHA, 0)}, β = {ui.pct(C.BETA, 0)}).')

@@ -267,10 +267,10 @@ def training_history(run):
 
 # ---------------------------------------------------------------- explanations
 
-def explanation_cells():
-    """SPRAY and DEFER cells with the model-checked counterfactuals, integrated gradients per band and the true weed
+def explanation_cells(run='weeds_cfcheck'):
+    """SPRAY and DEFER cells with the model-checked counterfactuals (results/<run>), integrated gradients per band and the true weed
     cover (make_counterfactual_figure.load_inputs), and the rescoring steps."""
-    return CF.load_inputs(ROOT_DIR)
+    return CF.load_inputs(ROOT_DIR, run)
 
 
 def no_spray_cells():

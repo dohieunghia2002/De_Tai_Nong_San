@@ -12,6 +12,7 @@ to GitHub. Rerun after any change in src/weeds:  python scripts/make_weeds_noteb
   notebooks/colab_weedmap_train.ipynb  WeedMap: data checks, training on 000-002 and 004, test probabilities of 003
   notebooks/colab_weedmap_val.ipynb    WeedMap with 004 as validation set to select the epoch (src/weeds/weedmap_val.py)
   notebooks/colab_weeds_timing.ipynb   time of each step of the system on a T4 GPU (src/weeds/timing.py)
+  notebooks/colab_weeds_edges.ipynb    does removing patches without weed raise the cell score? (src/weeds/fake_edges.py)
 """
 import json
 import sys
@@ -1721,3 +1722,125 @@ md('''
 ''')
 
 write_notebook('colab_weeds_timing.ipynb', modules=TIMING_MODULES)
+
+# ---------------------------------------------------------------------------------------------------------------------
+# False edges: removing patches without predicted weed must not raise a cell's score (src/weeds/fake_edges.py), promised
+# in the thesis proposal; protocol locked on 26/12/2026 (docs/BAN_GIAO_SESSION.md, section 0, item 13). It embeds only
+# the modules it needs, so the other notebooks do not change.
+EDGE_MODULES = [m for m in TIMING_MODULES if not m.endswith(('timing.py', 'counterfactual_check.py'))] + ['src/weeds/fake_edges.py']
+edge_files = {m: (ROOT / m).read_text(encoding='utf-8') for m in EDGE_MODULES}
+
+md('''
+# Kiểm tra biên giả: xóa mảnh không có cỏ thì điểm s có tăng không?
+
+Đề cương hứa phép kiểm tra này. Khi giải thích, hệ thống xóa các mảnh 5 cm × 5 cm rồi cho mô hình chấm lại. Nếu chỗ vừa xóa làm mô hình "thấy" cỏ không có thật (biên giả), số mảnh phải xóa sẽ sai. Notebook xóa những mảnh **không có điểm ảnh cỏ dự đoán**, rồi đo điểm s của ô có tăng không. Thiết lập đã khóa ngày 26/12/2026, trước khi viết code (`docs/BAN_GIAO_SESSION.md`, mục 0, ý 13).
+
+- Mô hình công bố của tác giả (`dlv3p_msi_3`), chỉ suy luận, không huấn luyện.
+- Mọi ô 0,5 m của ba đợt bay trước ngày phun, ở tập kiểm định và tập kiểm tra.
+- Mỗi ô xóa ngẫu nhiên 1, 4, 9 và 22 mảnh (mỗi cỡ 5 lần), và xóa mọi mảnh không có cỏ cùng lúc (1 lần).
+- Hai cách xóa, dùng cùng các mảnh: phổ đất trống (`bare_soil`) và mảnh toàn đất gần nhất (`nearest_soil_patch`). Khoảng 9 trong 10 mảnh không có cỏ là toàn đất; những mảnh này lấy mảnh đất gần nhất **khác chính nó**, để lần xóa nào cũng làm ảnh thay đổi.
+- Hệ thống sẽ dùng cách xóa làm s tăng ít hơn **trên tập kiểm định**; kết quả trên tập kiểm tra chỉ để báo cáo.
+
+**Cách chạy:** *Runtime → Change runtime type → T4 GPU*, rồi *Runtime → Run all*. Ở mục 1, Colab hỏi quyền truy cập Google Drive: bấm đồng ý. Ước tính khoảng 15–20 phút; mục 5 in thời gian đo được. Nếu bị ngắt thì Run all lại, các ô ảnh đã xong được giữ. Nếu một bước bị lỗi, "Run all" sẽ dừng ở bước đó: gửi thông báo lỗi cho Claude.
+''')
+
+md('## 1. Kết nối Drive và ghi mã nguồn (chạy ở **mọi** phiên)')
+code(setup_code(f'''
+RUN = BASE / 'fake_edges_authors_msi3_{TAU_TAG}'
+RESULTS = Path('results/weeds_fake_edges')  # folder inside the downloaded zip
+CKPT_ZIP = BASE / 'authors_ckpts' / 'ckpts.zip'  # shared with colab_weeds_authors.ipynb, _xai and _cfcheck
+''', "print('Thư mục kết quả:', RUN)", embedded=edge_files))
+
+md('## 2. Phần A: tải và chuẩn bị dữ liệu (bỏ qua nếu đã có)')
+code(DATA_CODE)
+
+md('## 3. Phần A: tải mô hình của tác giả lên Drive (887 MB, bỏ qua nếu đã có)')
+code('''
+from src.weeds.authors import CKPT_URL, CKPT_ZIP_BYTES
+
+CKPT_ZIP.parent.mkdir(parents=True, exist_ok=True)
+if not CKPT_ZIP.exists() or CKPT_ZIP.stat().st_size != CKPT_ZIP_BYTES:
+    subprocess.run(['curl', '-L', '--retry', '3', '-o', str(CKPT_ZIP), CKPT_URL], check=True)
+assert CKPT_ZIP.stat().st_size == CKPT_ZIP_BYTES, f'Kích thước ckpts.zip không đúng: {CKPT_ZIP.stat().st_size}'
+print('ckpts.zip đã có trên Drive:', CKPT_ZIP)
+''')
+
+md('''
+## 4. Phần B: kiểm tra GPU, chép dữ liệu và mô hình về máy Colab
+
+Trước mục này: *Runtime → Change runtime type → T4 GPU*, rồi chạy lại mục 1.
+''')
+code(gpu_code(('val', 'test')))
+code(f'''
+import time, zipfile
+CKPT = Path('/content/ckpts/dlv3p_msi_3.pth')
+CKPT.parent.mkdir(exist_ok=True)
+with zipfile.ZipFile(CKPT_ZIP) as z:
+    member = 'ckpts/dlv3p_msi_3.pth'
+    if not CKPT.exists() or CKPT.stat().st_size != z.getinfo(member).file_size:
+        tmp = CKPT.with_suffix('.tmp')
+        tmp.write_bytes(z.read(member))
+        tmp.replace(CKPT)
+SOIL = Path('/content/soil_baseline.json')  # the bare-soil values of results/weeds_xai
+SOIL.write_text({CF_INPUTS['soil_baseline.json']!r})
+ARGS = ['--data', DATA, '--ckpt', CKPT, '--soil', SOIL]
+# the session clock counts from the start of this Colab VM, so running the notebook again on it does not reset it
+T0 = time.time() - float(Path('/proc/uptime').read_text().split()[0])
+SESSION_HOURS = 3.5
+print(CKPT, f'{{CKPT.stat().st_size / 1e6:.0f}} MB | máy Colab đã chạy {{(time.time() - T0) / 3600:.2f}} giờ')
+''')
+
+md('''
+## 5. Chạy thử trên 1 ô ảnh mỗi tập (khoảng 1 phút, chỉ ở phiên đầu)
+
+Chạy đủ mọi bước, kể cả bước tổng hợp, rồi in thời gian ước tính của mục 6 và dòng `smoke test passed`.
+''')
+code('''
+if (RUN / 'parts').exists() and any((RUN / 'parts').iterdir()):
+    print('Đã có kết quả từ phiên trước: bỏ qua chạy thử.')
+else:
+    shutil.rmtree('/content/edges_smoke', ignore_errors=True)
+    run('src.weeds.fake_edges', *ARGS, '--out', '/content/edges_smoke', '--limit-tiles', 1)
+''')
+
+md('## 6. Chạy đủ 48 ô ảnh (chạy tiếp được nếu bị ngắt)')
+code('''
+left = SESSION_HOURS - (time.time() - T0) / 3600
+if (RUN / 'summary.json').exists():
+    print('Đã xong từ phiên trước.')
+    print((RUN / 'summary.json').read_text())
+elif left < 0.2:
+    print(f'Phiên này gần hết giờ (còn {left:.2f} giờ): mở phiên mới rồi Run all lại.')
+else:
+    run('src.weeds.fake_edges', *ARGS, '--out', RUN, '--budget-hours', f'{left - 0.1:.2f}')
+if not (RUN / 'summary.json').exists():
+    print('Chưa xong: ở phiên sau Run all lại, các ô ảnh đã xong được giữ lại.')
+''')
+
+md('''
+## 7. Đóng gói kết quả
+
+Trong bản tóm tắt ở mục 6: `mean_rise_cm2` là mức tăng trung bình của s, tính bằng cm² cỏ (chỉ số chính); `share_rising` là tỉ lệ lần xóa làm s tăng; `max_copy_spread_cm2` là độ lệch của s giữa các bản giống nhau trong một lô (mức tăng nhỏ hơn số này là nhiễu); `chosen_on_val` là cách xóa hệ thống sẽ dùng.
+''')
+code('''
+ZIP_OUT = BASE / 'ket_qua_weeds_edges.zip'
+if (RUN / 'summary.json').exists():
+    with zipfile.ZipFile(ZIP_OUT, 'w', zipfile.ZIP_DEFLATED) as z:
+        for name in ('config.json', 'summary.json', 'removals.csv'):
+            z.write(RUN / name, RESULTS / name)
+    print('Đã tạo', ZIP_OUT, f'({ZIP_OUT.stat().st_size / 1e6:.1f} MB)')
+else:
+    print('Chưa chạy xong nên chưa đóng gói: ở phiên sau Run all lại.')
+''')
+
+md('## 8. Ghi hết dữ liệu lên Drive (chờ dòng "Đã ghi hết" rồi mới đóng phiên)')
+code('''
+drive.flush_and_unmount()
+print('Đã ghi hết dữ liệu lên Drive. Có thể đóng phiên Colab.')
+''')
+
+md('''
+**Bước tiếp theo:** tải `ket_qua_weeds_edges.zip` (trong `MyDrive/De_Tai_Nong_San/weeds_pilot/`) về thư mục gốc của repo rồi nhờ Claude giải nén (vào `results/weeds_fake_edges/`) và phân tích.
+''')
+
+write_notebook('colab_weeds_edges.ipynb', modules=EDGE_MODULES)

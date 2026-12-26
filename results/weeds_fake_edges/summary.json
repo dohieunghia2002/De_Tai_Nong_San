@@ -1,0 +1,214 @@
+{
+ "config": {
+  "version": 2,
+  "ckpt": "dlv3p_msi_3.pth",
+  "cell": 200,
+  "patch": 20,
+  "sizes": [
+   1,
+   4,
+   9,
+   22
+  ],
+  "draws": 5,
+  "seed": 0,
+  "batch": 8,
+  "amp": true,
+  "soil": [
+   0.48145267367362976,
+   0.44922560453414917,
+   0.40820935368537903,
+   0.38867780566215515,
+   0.4248111844062805
+  ]
+ },
+ "tiles": 48,
+ "tiles_without_all_soil_patch": 0,
+ "max_copy_spread_cm2": 0.0,
+ "seconds": 990.2168300151825,
+ "val": {
+  "bare_soil": {
+   "mean_rise_cm2": 1.429644097222222,
+   "by_size": {
+    "1": {
+     "cells": 216,
+     "removals": 1080,
+     "mean_rise_cm2": 0.1905092592592592,
+     "share_rising": 0.22592592592592592,
+     "max_rise_cm2": 30.250000000000007,
+     "mean_change_cm2": 0.16307870370370345
+    },
+    "4": {
+     "cells": 216,
+     "removals": 1080,
+     "mean_rise_cm2": 0.624710648148148,
+     "share_rising": 0.4527777777777778,
+     "max_rise_cm2": 25.687500000000004,
+     "mean_change_cm2": 0.5542245370370368
+    },
+    "9": {
+     "cells": 216,
+     "removals": 1080,
+     "mean_rise_cm2": 1.4723958333333333,
+     "share_rising": 0.6111111111111112,
+     "max_rise_cm2": 40.37499999999999,
+     "mean_change_cm2": 1.3479745370370366
+    },
+    "22": {
+     "cells": 216,
+     "removals": 1080,
+     "mean_rise_cm2": 3.4309606481481474,
+     "share_rising": 0.7546296296296297,
+     "max_rise_cm2": 49.125,
+     "mean_change_cm2": 3.221527777777777
+    },
+    "all": {
+     "cells": 216,
+     "removals": 216,
+     "mean_rise_cm2": 4.9453125,
+     "share_rising": 0.7638888888888888,
+     "max_rise_cm2": 47.25,
+     "mean_change_cm2": 4.195601851851852
+    }
+   }
+  },
+  "nearest_soil_patch": {
+   "mean_rise_cm2": 1.2814091435185182,
+   "by_size": {
+    "1": {
+     "cells": 216,
+     "removals": 1080,
+     "mean_rise_cm2": 0.16371527777777797,
+     "share_rising": 0.16296296296296298,
+     "max_rise_cm2": 29.000000000000007,
+     "mean_change_cm2": 0.14826388888888914
+    },
+    "4": {
+     "cells": 216,
+     "removals": 1080,
+     "mean_rise_cm2": 0.5258680555555553,
+     "share_rising": 0.3611111111111111,
+     "max_rise_cm2": 22.750000000000007,
+     "mean_change_cm2": 0.49386574074074063
+    },
+    "9": {
+     "cells": 216,
+     "removals": 1080,
+     "mean_rise_cm2": 1.3256944444444443,
+     "share_rising": 0.47962962962962963,
+     "max_rise_cm2": 41.687499999999986,
+     "mean_change_cm2": 1.2672453703703699
+    },
+    "22": {
+     "cells": 216,
+     "removals": 1080,
+     "mean_rise_cm2": 3.110358796296296,
+     "share_rising": 0.6129629629629629,
+     "max_rise_cm2": 54.87499999999999,
+     "mean_change_cm2": 3.036979166666667
+    },
+    "all": {
+     "cells": 216,
+     "removals": 216,
+     "mean_rise_cm2": 4.991898148148149,
+     "share_rising": 0.6712962962962963,
+     "max_rise_cm2": 57.749999999999986,
+     "mean_change_cm2": 4.875868055555555
+    }
+   }
+  }
+ },
+ "test": {
+  "bare_soil": {
+   "mean_rise_cm2": 1.1683304398148142,
+   "by_size": {
+    "1": {
+     "cells": 216,
+     "removals": 1080,
+     "mean_rise_cm2": 0.09305555555555539,
+     "share_rising": 0.2361111111111111,
+     "max_rise_cm2": 11.937500000000004,
+     "mean_change_cm2": 0.06510416666666556
+    },
+    "4": {
+     "cells": 216,
+     "removals": 1080,
+     "mean_rise_cm2": 0.5374421296296291,
+     "share_rising": 0.4398148148148148,
+     "max_rise_cm2": 23.750000000000004,
+     "mean_change_cm2": 0.4554976851851843
+    },
+    "9": {
+     "cells": 216,
+     "removals": 1080,
+     "mean_rise_cm2": 1.1903935185185177,
+     "share_rising": 0.575,
+     "max_rise_cm2": 51.499999999999986,
+     "mean_change_cm2": 1.0719907407407392
+    },
+    "22": {
+     "cells": 216,
+     "removals": 1080,
+     "mean_rise_cm2": 2.8524305555555545,
+     "share_rising": 0.6972222222222222,
+     "max_rise_cm2": 49.81249999999993,
+     "mean_change_cm2": 2.6079861111111096
+    },
+    "all": {
+     "cells": 216,
+     "removals": 216,
+     "mean_rise_cm2": 4.995949074074073,
+     "share_rising": 0.6990740740740741,
+     "max_rise_cm2": 44.1875,
+     "mean_change_cm2": 4.295717592592591
+    }
+   }
+  },
+  "nearest_soil_patch": {
+   "mean_rise_cm2": 0.8842881944444438,
+   "by_size": {
+    "1": {
+     "cells": 216,
+     "removals": 1080,
+     "mean_rise_cm2": 0.06157407407407391,
+     "share_rising": 0.1398148148148148,
+     "max_rise_cm2": 12.375000000000025,
+     "mean_change_cm2": 0.038425925925925204
+    },
+    "4": {
+     "cells": 216,
+     "removals": 1080,
+     "mean_rise_cm2": 0.3974537037037031,
+     "share_rising": 0.31851851851851853,
+     "max_rise_cm2": 19.500000000000004,
+     "mean_change_cm2": 0.3456597222222216
+    },
+    "9": {
+     "cells": 216,
+     "removals": 1080,
+     "mean_rise_cm2": 0.9083912037037031,
+     "share_rising": 0.40370370370370373,
+     "max_rise_cm2": 51.499999999999986,
+     "mean_change_cm2": 0.8403356481481471
+    },
+    "22": {
+     "cells": 216,
+     "removals": 1080,
+     "mean_rise_cm2": 2.1697337962962955,
+     "share_rising": 0.5351851851851852,
+     "max_rise_cm2": 58.312499999999964,
+     "mean_change_cm2": 2.07048611111111
+    },
+    "all": {
+     "cells": 216,
+     "removals": 216,
+     "mean_rise_cm2": 3.6342592592592586,
+     "share_rising": 0.6111111111111112,
+     "max_rise_cm2": 48.68750000000005,
+     "mean_change_cm2": 3.4837962962962954
+    }
+   }
+  }
+ },
+ "chosen_on_val": "nearest_soil_patch"
+}

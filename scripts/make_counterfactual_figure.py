@@ -572,10 +572,10 @@ SIMPLE_NOTES = [
     '2014). Dữ liệu: WeedsGalore (Celikkan và cộng sự, WACV 2025), giấy phép CC BY 4.0.']
 
 
-def load_inputs(root):
+def load_inputs(root, run='weeds_cfcheck'):
     res = root / 'results'
-    cells = pd.read_csv(res / 'weeds_cfcheck/cfcheck_cells.csv', keep_default_na=False, na_values=[''])
-    steps = pd.read_csv(res / 'weeds_cfcheck/cfcheck_steps.csv')
+    cells = pd.read_csv(res / run / 'cfcheck_cells.csv', keep_default_na=False, na_values=[''])
+    steps = pd.read_csv(res / run / 'cfcheck_steps.csv')
     xai = pd.read_csv(res / 'weeds_xai/xai_cells.csv')
     local = pd.read_csv(res / 'weeds_counterfactual/counterfactual_cells.csv', keep_default_na=False, na_values=[''])
     cells = (cells.merge(xai[['tile', 'cell', 'w', 'ig_sum'] + [f'ig_{b}' for b in BANDS]], on=['tile', 'cell'])

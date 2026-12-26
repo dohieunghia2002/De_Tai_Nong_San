@@ -192,7 +192,7 @@ def test_in_cell_share_and_within_tile_correlation():
 
 
 @needs_results
-def test_every_page_runs():
+def test_every_page_runs(tmp_path, monkeypatch):
     if os.environ.get('WEEDS_SLOW_TESTS') != '1':
         pytest.skip('drives the Streamlit app: set WEEDS_SLOW_TESTS=1')
     from streamlit.testing.v1 import AppTest
@@ -200,7 +200,9 @@ def test_every_page_runs():
     pages = ['overview', 'dataset', 'segmentation', 'decision', 'explanation', 'faithfulness']
     ckpts = C.IMAGES / 'ckpts'
     if (ckpts / 'dlv3p_msi_3.pth').exists() or (ckpts / 'ckpts.zip').exists():  # these pages run the model
-        pages[:0] = ['pipeline', 'flight']  # the flight page only when its button is pressed (test_demo_flight.py)
+        import store  # its real database is left alone; what these pages do is in test_demo_system.py
+        monkeypatch.setattr(store, 'FOLDER', tmp_path)
+        pages[:0] = ['pipeline', 'flight', 'review', 'settings']  # the model runs only when a button is pressed
     for page in pages:
         at.switch_page(f'views/{page}.py')
         at.run()
